@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Minhas Finanças</title>
+  <meta name="description" content="Controle de receitas, despesas e orçamento mensal.">
+  <meta name="theme-color" content="#14213d" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#1f3a8a" media="(prefers-color-scheme: light)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Finanças">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn" id="prev-month" aria-label="Mês anterior">‹</button>
+    <h1 id="month-label">—</h1>
+    <button class="icon-btn" id="next-month" aria-label="Próximo mês">›</button>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <button class="fab" id="add-btn" aria-label="Novo lançamento">+</button>
+
+  <nav class="tabbar" aria-label="Seções">
+    <button data-view="home" class="active"><span aria-hidden="true">🏠</span>Início</button>
+    <button data-view="list"><span aria-hidden="true">📋</span>Lançamentos</button>
+    <button data-view="accounts"><span aria-hidden="true">🏦</span>Contas</button>
+    <button data-view="budget"><span aria-hidden="true">🎯</span>Orçamento</button>
+    <button data-view="settings"><span aria-hidden="true">⚙️</span>Ajustes</button>
+  </nav>
+
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+  <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <h2 id="sheet-title"></h2>
+    <div id="sheet-body"></div>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

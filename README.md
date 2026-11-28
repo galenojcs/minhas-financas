@@ -1,0 +1,56 @@
+# Minhas Finanças (PWA)
+
+App de finanças pessoais que se instala no celular (Android e iPhone) e funciona sem internet.
+Os dados ficam guardados só no aparelho (IndexedDB).
+
+## Funções
+- Receitas, despesas e transferências com valor, descrição, categoria, conta e data
+- Várias contas (Carteira, bancos) com saldo inicial
+- Situação pago/pendente: saldo atual (só o que foi pago) e saldo previsto no fim do mês
+- Lançamentos parcelados (divide o total) e fixos mensais (repete o valor)
+- Cartões de crédito: limite, fechamento, vencimento, fatura aberta/fechada/paga/vencida,
+  compras parceladas na fatura certa, pagamento total ou parcial e "melhor cartão para comprar hoje"
+- Navegação entre meses
+- Planejamento mensal em 3 passos: renda + % de economia → orçamento; limite por categoria
+  (com sugestão do que foi gasto no mês passado); cartão pela data da compra ou da fatura.
+  Copiar do mês anterior, gastos fora do planejamento e alerta a partir de 80%
+- Gráficos: despesas por categoria e receitas x despesas dos últimos 6 meses
+- Relatórios: despesas ou receitas por categoria, por dia do mês (linha) e balanço mensal (3, 6 ou 12 meses)
+- Busca em todos os meses (descrição, categoria, conta, cartão, valor) e filtros por conta/cartão, categoria e situação;
+  saldo no fim de cada dia na lista
+- Calendário de contas a pagar e a receber, com faturas dos cartões
+- Lembretes: quadro "Contas a vencer" na tela inicial e notificações no Android (app instalado pelo Chrome)
+- Objetivos: metas de economia com valor, prazo e quanto guardar por mês
+- Tags nos lançamentos (busca, filtro e relatório por tag)
+- Importar extrato do banco (CSV ou OFX), com revisão, categoria sugerida e aviso de repetidos
+- Exportar lançamentos em CSV (abre no Excel e no Google Planilhas)
+- Categorias personalizáveis
+- Backup: exportar e importar um arquivo `.json`
+
+## Estrutura
+| Arquivo | Papel |
+|---|---|
+| `js/core.js` | Regras e cálculos (sem tela, sem banco): é reaproveitado no Android |
+| `js/db.js` | Salva os dados no aparelho e faz o backup |
+| `js/charts.js` | Gráficos em SVG, sem bibliotecas |
+| `js/statement.js` | Leitura de extratos CSV e OFX (sem tela) |
+| `js/app.js` | Telas e navegação |
+| `sw.js` + `manifest.webmanifest` | Instalação e funcionamento offline |
+
+## Rodar no PC
+```powershell
+python -m http.server 8080
+```
+Depois, abra http://localhost:8080.
+
+## Usar no celular
+O PWA precisa estar num endereço `https`. O jeito mais simples e gratuito é o GitHub Pages:
+envie esta pasta para um repositório e ative Settings → Pages. No celular, abra o link e escolha
+"Adicionar à tela inicial" ou "Instalar app".
+
+Ao alterar arquivos do app, aumente a versão `VERSION` em `sw.js` para os celulares receberem a atualização.
+
+## Futuro: app Android nativo
+1. Instalar o Node.js e o Android Studio.
+2. Adicionar o Capacitor: `npm init -y`, `npm i @capacitor/core @capacitor/cli @capacitor/android`, `npx cap init`, `npx cap add android`.
+3. Os dados do PWA não passam sozinhos para o app: exporte o backup no PWA e importe no app.

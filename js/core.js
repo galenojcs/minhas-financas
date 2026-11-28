@@ -1,0 +1,619 @@
+// Regras do app: cálculos de saldo, orçamento, resumos e formatação.
+// Funções puras (sem tela e sem banco), fáceis de reaproveitar no Android.
+// Valores em dinheiro são sempre guardados em CENTAVOS (inteiros) para
+// evitar erros de arredondamento.
+
+export const DEFAULT_CATEGORIES = [
+  { id: 'cat-salario', name: 'Salário', type: 'income', icon: '💼', color: '#2e9d6a' },
+  { id: 'cat-extra', name: 'Renda extra', type: 'income', icon: '✨', color: '#3fb7a0' },
+  { id: 'cat-moradia', name: 'Moradia', type: 'expense', icon: '🏠', color: '#5b6cf0' },
+  { id: 'cat-mercado', name: 'Mercado', type: 'expense', icon: '🛒', color: '#e8833a' },
+  { id: 'cat-transporte', name: 'Transporte', type: 'expense', icon: '🚗', color: '#3a9be8' },
+  { id: 'cat-saude', name: 'Saúde', type: 'expense', icon: '💊', color: '#e0506b' },
+  { id: 'cat-lazer', name: 'Lazer', type: 'expense', icon: '🎉', color: '#a35be0' },
+  { id: 'cat-contas', name: 'Contas', type: 'expense', icon: '🧾', color: '#c9a227' },
+  { id: 'cat-educacao', name: 'Educação', type: 'expense', icon: '📚', color: '#4f8f3a' },
+  { id: 'cat-outros', name: 'Outros', type: 'expense', icon: '📦', color: '#8a8f98' },
+];
+
+export const DEFAULT_ACCOUNT = { id: 'acc-carteira', name: 'Carteira', icon: '👛', color: '#c9a227', initialBalance: 0 };
+
+export const ACCOUNT_COLORS = ['#c9a227', '#7a3fd1', '#e8833a', '#3a9be8', '#2e9d6a', '#e0506b', '#5b6cf0', '#4f8f3a'];
+
+export function uid() {
+  if (globalThis.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+
+// ---- Dinheiro -----------------------------------------------------------
+
+const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export function formatMoney(cents) {
+  return money.format((cents || 0) / 100);
+}
+
+// Aceita "1.234,56", "1234,56", "1234.56", "R$ 12" e devolve centavos.
+export function parseAmount(text) {
+  if (typeof text === 'number') return Math.round(text * 100);
+  let s = String(text || '').replace(/[^\d.,-]/g, '');
+  if (!s) return NaN;
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+  if (lastComma > lastDot) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  } else if (lastDot > lastComma && lastComma !== -1) {
+    s = s.replace(/,/g, '');
+  } else if (lastComma === -1 && lastDot !== -1) {
+    // Só pontos: "1.234" é milhar; "12.5" é decimal.
+    const parts = s.split('.');
+    const decimals = parts[parts.length - 1];
+    if (parts.length > 2 || decimals.length === 3) s = s.replace(/\./g, '');
+  }
+  const value = Number(s);
+  return Number.isFinite(value) ? Math.round(value * 100) : NaN;
+}
+
+// ---- Datas e meses ------------------------------------------------------
+
+export function todayISO() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function monthKey(dateISO) {
+  return String(dateISO).slice(0, 7); // "2026-11"
+}
+
+export function shiftMonth(key, delta) {
+  const [y, m] = key.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+export function monthLabel(key) {
+  const [y, m] = key.split('-').map(Number);
+  const name = MONTHS[m - 1];
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} de ${y}`;
+}
+
+export function monthShort(key) {
+  const [, m] = key.split('-').map(Number);
+  return MONTHS_SHORT[m - 1];
+}
+
+export function formatDate(dateISO) {
+  const [y, m, d] = dateISO.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+// Último dia do mês "2026-11" → "2026-11-30"
+export function monthEnd(key) {
+  const [y, m] = key.split('-').map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return `${key}-${String(last).padStart(2, '0')}`;
+}
+
+// Soma meses a uma data mantendo o dia; se o mês for mais curto, usa o
+// último dia (31/01 + 1 mês = 28/02 ou 29/02).
+export function addMonthsISO(dateISO, n) {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  const target = new Date(y, m - 1 + n, 1);
+  const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  const pad = (v) => String(v).padStart(2, '0');
+  return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(Math.min(d, last))}`;
+}
+
+// ---- Lançamentos --------------------------------------------------------
+
+// Tipos: 'income' (receita), 'expense' (despesa), 'transfer' (transferência
+// entre contas) e 'invoice' (pagamento de fatura do cartão). Transferências e
+// pagamentos de fatura NÃO contam como receita nem despesa: a despesa já foi
+// contada quando a compra foi feita no cartão.
+// Compra no cartão = despesa com cardId (sem accountId): não mexe no saldo
+// das contas até a fatura ser paga.
+export function validateTransaction(t) {
+  const errors = [];
+  if (!['income', 'expense', 'transfer', 'invoice'].includes(t.type)) errors.push('Escolha o tipo do lançamento.');
+  if (!Number.isInteger(t.amount) || t.amount <= 0) errors.push('Informe um valor maior que zero.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date || '')) errors.push('Informe uma data válida.');
+  const onCard = t.type === 'expense' && t.cardId;
+  if (!t.accountId && !onCard) errors.push('Escolha a conta.');
+  if (t.type === 'invoice') {
+    if (!t.cardId || !t.invoiceKey) errors.push('Fatura inválida.');
+    return errors;
+  }
+  if (t.type === 'transfer') {
+    if (!t.toAccountId) errors.push('Escolha a conta de destino.');
+    else if (t.toAccountId === t.accountId) errors.push('A conta de origem e a de destino precisam ser diferentes.');
+  } else if (!t.categoryId) {
+    errors.push('Escolha uma categoria.');
+  }
+  return errors;
+}
+
+// Divide um total em N parcelas inteiras; os centavos que sobram vão
+// para a primeira parcela (100,00 em 3x = 33,34 + 33,33 + 33,33).
+export function splitInstallments(total, count) {
+  const base = Math.floor(total / count);
+  const rest = total - base * count;
+  return Array.from({ length: count }, (_, i) => base + (i === 0 ? rest : 0));
+}
+
+// Cria os lançamentos de uma série a partir de um lançamento-base.
+// mode: 'once' | 'installments' (divide o valor em N meses) | 'monthly' (repete o valor por N meses)
+// Os meses seguintes ficam como pendentes, a não ser que a data já tenha passado.
+export function buildSeries(base, mode, count, today = todayISO()) {
+  if (mode === 'once' || !count || count < 2) return [{ ...base }];
+  const seriesId = uid();
+  const amounts = mode === 'installments' ? splitInstallments(base.amount, count) : Array(count).fill(base.amount);
+  return amounts.map((amount, i) => {
+    const date = addMonthsISO(base.date, i);
+    return {
+      ...base,
+      id: i === 0 ? base.id : uid(),
+      amount,
+      date,
+      paid: i === 0 ? base.paid : date <= today && base.paid,
+      seriesId,
+      seriesMode: mode,
+      seriesIndex: i + 1,
+      seriesCount: count,
+      createdAt: (base.createdAt || Date.now()) + i,
+    };
+  });
+}
+
+export function seriesLabel(t) {
+  if (!t.seriesId) return '';
+  return t.seriesMode === 'installments' ? `${t.seriesIndex}/${t.seriesCount}` : 'fixo mensal';
+}
+
+export function byMonth(transactions, key) {
+  return transactions.filter((t) => monthKey(t.date) === key);
+}
+
+export function sortByDateDesc(transactions) {
+  return [...transactions].sort((a, b) =>
+    b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+export function summarize(transactions) {
+  let income = 0;
+  let expense = 0;
+  for (const t of transactions) {
+    if (t.type === 'income') income += t.amount;
+    else if (t.type === 'expense') expense += t.amount;
+  }
+  return { income, expense, balance: income - expense };
+}
+
+// Quanto falta pagar e receber (lançamentos pendentes).
+export function pendingSummary(transactions) {
+  return summarize(transactions.filter((t) => !t.paid && t.type !== 'transfer'));
+}
+
+// ---- Contas e saldos ----------------------------------------------------
+
+// Efeito de um lançamento no saldo de uma conta.
+export function effectOn(t, accountId) {
+  if (t.type === 'income') return t.accountId === accountId ? t.amount : 0;
+  if (t.type === 'expense' || t.type === 'invoice') return t.accountId === accountId ? -t.amount : 0;
+  if (t.type === 'transfer') {
+    if (t.accountId === accountId) return -t.amount;
+    if (t.toAccountId === accountId) return t.amount;
+  }
+  return 0;
+}
+
+// Saldo de cada conta.
+//   paidOnly: true  → saldo atual (só o que já foi pago/recebido)
+//   until: 'AAAA-MM-DD' → considera lançamentos até essa data (saldo previsto)
+export function accountBalances(accounts, transactions, { paidOnly = false, until = null } = {}) {
+  const result = new Map(accounts.map((a) => [a.id, a.initialBalance || 0]));
+  for (const t of transactions) {
+    if (paidOnly && !t.paid) continue;
+    if (until && t.date > until) continue;
+    for (const id of [t.accountId, t.toAccountId]) {
+      if (id && result.has(id)) result.set(id, result.get(id) + effectOn(t, id));
+    }
+  }
+  return result;
+}
+
+export function totalOf(balances) {
+  let sum = 0;
+  for (const v of balances.values()) sum += v;
+  return sum;
+}
+
+// Saldo atual: tudo o que já foi pago/recebido, em todas as contas.
+export function currentBalance(accounts, transactions) {
+  return totalOf(accountBalances(accounts, transactions, { paidOnly: true }));
+}
+
+// Saldo previsto de cada conta no fim do mês: inclui pendentes até o último
+// dia do mês e as faturas de cartão que vencem até lá e ainda não foram pagas
+// (saem da conta de pagamento do cartão).
+export function forecastByAccount(accounts, transactions, key, cards = [], today = todayISO()) {
+  const until = monthEnd(key);
+  const result = accountBalances(accounts, transactions, { until });
+  for (const inv of unpaidInvoices(cards, transactions, until, today)) {
+    const id = result.has(inv.card.payAccountId) ? inv.card.payAccountId : accounts[0]?.id;
+    if (id) result.set(id, result.get(id) - inv.remaining);
+  }
+  return result;
+}
+
+export function forecastBalance(accounts, transactions, key, cards = [], today = todayISO()) {
+  return totalOf(forecastByAccount(accounts, transactions, key, cards, today));
+}
+
+// ---- Cartões de crédito -------------------------------------------------
+// card: { id, name, icon, color, limit, closingDay, dueDay, payAccountId }
+// A fatura é identificada pelo mês em que FECHA ("2026-12" = fecha em dez/2026).
+// Compra feita no dia do fechamento ou depois entra na fatura seguinte.
+
+function dayInMonth(key, day) {
+  const last = Number(monthEnd(key).slice(8));
+  return `${key}-${String(Math.min(day, last)).padStart(2, '0')}`;
+}
+
+export function invoiceKeyFor(card, dateISO) {
+  const key = monthKey(dateISO);
+  return dateISO >= dayInMonth(key, card.closingDay) ? shiftMonth(key, 1) : key;
+}
+
+export function invoiceDates(card, key) {
+  const closing = dayInMonth(key, card.closingDay);
+  const dueKey = card.dueDay > card.closingDay ? key : shiftMonth(key, 1);
+  return { closing, due: dayInMonth(dueKey, card.dueDay), start: dayInMonth(shiftMonth(key, -1), card.closingDay) };
+}
+
+export const isCardPurchase = (t) => t.type === 'expense' && !!t.cardId;
+
+export function invoiceInfo(card, transactions, key, today = todayISO()) {
+  const purchases = transactions.filter((t) => isCardPurchase(t) && t.cardId === card.id && invoiceKeyFor(card, t.date) === key);
+  const payments = transactions.filter((t) => t.type === 'invoice' && t.cardId === card.id && t.invoiceKey === key);
+  const total = purchases.reduce((s, t) => s + t.amount, 0);
+  const paid = payments.reduce((s, t) => s + t.amount, 0);
+  const remaining = Math.max(total - paid, 0);
+  const { closing, due } = invoiceDates(card, key);
+  let status;
+  if (today < closing) status = 'open';
+  else if (remaining === 0) status = total ? 'paid' : 'empty';
+  else status = today > due ? 'overdue' : 'closed';
+  return { card, key, purchases: sortByDateDesc(purchases), payments, total, paid, remaining, closing, due, status };
+}
+
+export const INVOICE_STATUS = {
+  open: 'Fatura aberta', closed: 'Fatura fechada', paid: 'Fatura paga', overdue: 'Fatura vencida', empty: 'Sem compras',
+};
+
+// Todas as faturas que têm compras (para listas e previsões).
+export function invoiceKeys(card, transactions) {
+  const keys = new Set();
+  for (const t of transactions) {
+    if (isCardPurchase(t) && t.cardId === card.id) keys.add(invoiceKeyFor(card, t.date));
+    if (t.type === 'invoice' && t.cardId === card.id) keys.add(t.invoiceKey);
+  }
+  return [...keys].sort();
+}
+
+// Faturas com valor em aberto que vencem até `until` (inclui as vencidas).
+export function unpaidInvoices(cards, transactions, until, today = todayISO()) {
+  const list = [];
+  for (const card of cards) {
+    for (const key of invoiceKeys(card, transactions)) {
+      const info = invoiceInfo(card, transactions, key, today);
+      if (info.remaining > 0 && info.due <= until) list.push(info);
+    }
+  }
+  return list.sort((a, b) => a.due.localeCompare(b.due));
+}
+
+// Limite usado = compras (inclusive parcelas futuras) − pagamentos de fatura.
+export function cardUsage(card, transactions) {
+  let used = 0;
+  for (const t of transactions) {
+    if (t.cardId !== card.id) continue;
+    if (isCardPurchase(t)) used += t.amount;
+    else if (t.type === 'invoice') used -= t.amount;
+  }
+  used = Math.max(used, 0);
+  const limit = card.limit || 0;
+  return { used, limit, available: limit - used, ratio: limit ? used / limit : 0 };
+}
+
+// Melhor cartão para comprar hoje: aquele em que a compra de hoje
+// vence mais longe (mais dias até pagar).
+export function bestCardToday(cards, today = todayISO()) {
+  let best = null;
+  for (const card of cards) {
+    const { due } = invoiceDates(card, invoiceKeyFor(card, today));
+    const days = Math.round((new Date(due) - new Date(today)) / 86400000);
+    if (!best || days > best.days) best = { card, days, due };
+  }
+  return best;
+}
+
+// Agrupa por dia para a lista: [{ date, items, total }]
+export function groupByDay(transactions) {
+  const groups = new Map();
+  for (const t of sortByDateDesc(transactions)) {
+    if (!groups.has(t.date)) groups.set(t.date, []);
+    groups.get(t.date).push(t);
+  }
+  return [...groups].map(([date, items]) => ({ date, items, total: summarize(items).balance }));
+}
+
+// ---- Categorias, orçamento e gráficos -----------------------------------
+
+// type: 'expense' (padrão) ou 'income' para receitas por categoria.
+export function expensesByCategory(transactions, categories, type = 'expense') {
+  const totals = new Map();
+  for (const t of transactions) {
+    if (t.type !== type) continue;
+    totals.set(t.categoryId, (totals.get(t.categoryId) || 0) + t.amount);
+  }
+  const catMap = new Map(categories.map((c) => [c.id, c]));
+  const fallback = { name: 'Sem categoria', icon: '❔', color: '#8a8f98' };
+  return [...totals]
+    .map(([categoryId, total]) => ({ categoryId, total, ...(catMap.get(categoryId) || fallback), id: categoryId }))
+    .sort((a, b) => b.total - a.total);
+}
+
+// Para cada categoria de despesa com limite: quanto foi gasto e quanto resta.
+export function budgetStatus(monthTransactions, categories, budgets) {
+  const spent = new Map(expensesByCategory(monthTransactions, categories).map((r) => [r.categoryId, r.total]));
+  return budgets
+    .filter((b) => b.limit > 0)
+    .map((b) => {
+      const category = categories.find((c) => c.id === b.categoryId);
+      if (!category) return null;
+      const used = spent.get(b.categoryId) || 0;
+      const ratio = used / b.limit;
+      return {
+        category,
+        limit: b.limit,
+        spent: used,
+        remaining: b.limit - used,
+        ratio,
+        level: ratio >= 1 ? 'over' : ratio >= 0.8 ? 'warn' : 'ok',
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.ratio - a.ratio);
+}
+
+// ---- Planejamento mensal ------------------------------------------------
+// plan: { month: 'AAAA-MM', income, savingsPct, limits: { categoryId: centavos },
+//         cardMode: 'purchase' | 'invoice' }
+
+export function emptyPlan(month) {
+  return { month, income: 0, savingsPct: 10, limits: {}, cardMode: 'purchase' };
+}
+
+export function planTotals(plan) {
+  const income = plan.income || 0;
+  const pct = Math.min(100, Math.max(0, plan.savingsPct || 0));
+  const budget = Math.round(income * (100 - pct) / 100);
+  const limitsTotal = Object.values(plan.limits || {}).reduce((s, v) => s + (v > 0 ? v : 0), 0);
+  return {
+    income,
+    budget,                                 // quanto pode gastar no mês
+    savings: income - budget,               // quanto quer guardar
+    limitsTotal,                            // soma dos limites por categoria
+    uncategorized: budget - limitsTotal,    // orçamento ainda sem categoria (negativo = passou)
+    plannedBalance: income - limitsTotal,   // receita planejada − gastos planejados
+    plannedSavingsPct: income ? Math.round(((income - limitsTotal) / income) * 1000) / 10 : 0,
+  };
+}
+
+export function planBudgets(plan) {
+  return Object.entries(plan?.limits || {})
+    .filter(([, limit]) => limit > 0)
+    .map(([categoryId, limit]) => ({ categoryId, limit }));
+}
+
+// Despesas que contam no planejamento do mês. Compras no cartão podem contar
+// pela data da compra ou pela data de vencimento da fatura.
+export function planExpenses(transactions, cards, key, mode = 'purchase') {
+  const cardMap = new Map(cards.map((c) => [c.id, c]));
+  return transactions.filter((t) => {
+    if (t.type !== 'expense') return false;
+    const card = t.cardId && cardMap.get(t.cardId);
+    if (card && mode === 'invoice') {
+      return monthKey(invoiceDates(card, invoiceKeyFor(card, t.date)).due) === key;
+    }
+    return monthKey(t.date) === key;
+  });
+}
+
+// Gastos em categorias que não têm limite no planejamento.
+export function unplannedSpending(expenses, categories, plan) {
+  const limits = plan?.limits || {};
+  return expensesByCategory(expenses, categories).filter((r) => !(limits[r.categoryId] > 0));
+}
+
+// Receita média dos últimos meses (para sugerir a renda no planejamento).
+export function averageIncome(transactions, endKey, months = 3) {
+  const values = [];
+  for (let i = 1; i <= months; i++) {
+    const v = summarize(byMonth(transactions, shiftMonth(endKey, -i))).income;
+    if (v > 0) values.push(v);
+  }
+  return values.length ? Math.round(values.reduce((s, v) => s + v, 0) / values.length) : 0;
+}
+
+// ---- Relatórios ---------------------------------------------------------
+
+// Total por dia do mês: [{ day: 1, date: '2026-11-01', total }]
+export function dailySeries(transactions, key, type = 'expense') {
+  const last = Number(monthEnd(key).slice(8));
+  const totals = new Array(last).fill(0);
+  for (const t of transactions) {
+    if (t.type !== type || monthKey(t.date) !== key) continue;
+    totals[Number(t.date.slice(8)) - 1] += t.amount;
+  }
+  return totals.map((total, i) => ({ day: i + 1, date: `${key}-${String(i + 1).padStart(2, '0')}`, total }));
+}
+
+// Saldo de todas as contas ao fim de um dia (inclui pendentes até a data).
+export function balanceAtEndOfDay(accounts, transactions, dateISO) {
+  return totalOf(accountBalances(accounts, transactions, { until: dateISO }));
+}
+
+// Busca simples: sem acentos e sem diferenciar maiúsculas.
+export function normalizeText(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+}
+
+// Receitas e despesas dos últimos `count` meses até `endKey`.
+export function monthlySeries(transactions, endKey, count = 6) {
+  const series = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const key = shiftMonth(endKey, -i);
+    series.push({ key, label: monthShort(key), ...summarize(byMonth(transactions, key)) });
+  }
+  return series;
+}
+
+// ---- Datas (dias) -------------------------------------------------------
+
+export function addDaysISO(dateISO, n) {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  const date = new Date(y, m - 1, d + n);
+  const pad = (v) => String(v).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function daysBetween(fromISO, toISO) {
+  const [a, b] = [fromISO, toISO].map((s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); });
+  return Math.round((b - a) / 86400000);
+}
+
+// ---- Tags ---------------------------------------------------------------
+
+// "viagem, #Trabalho , viagem" → ["viagem", "Trabalho"] (sem repetir, ignora maiúsculas).
+export function parseTags(text) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of String(text || '').split(/[,;]/)) {
+    const tag = raw.trim().replace(/^#+/, '').replace(/\s+/g, ' ').slice(0, 24);
+    const key = normalizeText(tag);
+    if (tag && !seen.has(key)) { seen.add(key); out.push(tag); }
+  }
+  return out;
+}
+
+// Tags usadas, da mais usada para a menos usada: [{ tag, count }]
+export function allTags(transactions) {
+  const map = new Map();
+  for (const t of transactions) {
+    for (const tag of t.tags || []) {
+      const key = normalizeText(tag);
+      const row = map.get(key) || { tag, count: 0 };
+      row.count += 1;
+      map.set(key, row);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+export const hasTag = (t, tag) => (t.tags || []).some((x) => normalizeText(x) === normalizeText(tag));
+
+// Total por tag (despesas ou receitas). Um lançamento com 2 tags conta nas 2.
+export function totalsByTag(transactions, type = 'expense') {
+  const map = new Map();
+  for (const t of transactions) {
+    if (t.type !== type) continue;
+    for (const tag of t.tags || []) {
+      const key = normalizeText(tag);
+      const row = map.get(key) || { tag, total: 0, count: 0 };
+      row.total += t.amount;
+      row.count += 1;
+      map.set(key, row);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total);
+}
+
+// ---- Objetivos ----------------------------------------------------------
+
+// Quanto já foi guardado, quanto falta e quanto guardar por mês até o prazo.
+export function goalProgress(goal, today = todayISO()) {
+  const saved = (goal.deposits || []).reduce((s, d) => s + d.amount, 0);
+  const target = goal.target || 0;
+  const remaining = Math.max(target - saved, 0);
+  const ratio = target ? Math.max(saved, 0) / target : 0;
+  let monthsLeft = null;
+  let perMonth = null;
+  if (goal.deadline) {
+    const [y1, m1] = monthKey(today).split('-').map(Number);
+    const [y2, m2] = monthKey(goal.deadline).split('-').map(Number);
+    monthsLeft = goal.deadline >= today ? (y2 - y1) * 12 + (m2 - m1) + 1 : 0;
+    perMonth = remaining ? Math.ceil(remaining / Math.max(monthsLeft, 1)) : 0;
+  }
+  let status = 'active';
+  if (target && saved >= target) status = 'done';
+  else if (goal.deadline && goal.deadline < today) status = 'late';
+  return { saved, target, remaining, ratio, monthsLeft, perMonth, status };
+}
+
+// ---- Calendário e lembretes ---------------------------------------------
+
+// Semanas do mês (domingo a sábado); dias fora do mês = null.
+export function calendarWeeks(key) {
+  const [y, m] = key.split('-').map(Number);
+  const first = new Date(y, m - 1, 1).getDay();
+  const last = Number(monthEnd(key).slice(8));
+  const cells = Array(first).fill(null);
+  for (let d = 1; d <= last; d++) cells.push(`${key}-${String(d).padStart(2, '0')}`);
+  while (cells.length % 7) cells.push(null);
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+// Faturas (com valor) que vencem no mês `key`.
+export function invoicesDueIn(cards, transactions, key, today = todayISO()) {
+  const list = [];
+  for (const card of cards) {
+    for (const k of [shiftMonth(key, -1), key]) {
+      const info = invoiceInfo(card, transactions, k, today);
+      if (info.total > 0 && monthKey(info.due) === key) list.push(info);
+    }
+  }
+  return list.sort((a, b) => a.due.localeCompare(b.due));
+}
+
+// Contas pendentes vencidas ou que vencem nos próximos `days` dias:
+// lançamentos não pagos (fora do cartão) e faturas em aberto.
+export function upcomingBills(transactions, cards, today = todayISO(), days = 3) {
+  const until = addDaysISO(today, days);
+  const txs = transactions
+    .filter((t) => !t.paid && !isCardPurchase(t) && t.type !== 'invoice' && t.date <= until)
+    .map((t) => ({ kind: 'tx', date: t.date, overdue: t.date < today, tx: t }));
+  const invoices = unpaidInvoices(cards, transactions, until, today)
+    .map((i) => ({ kind: 'invoice', date: i.due, overdue: i.due < today, invoice: i }));
+  return [...txs, ...invoices].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// ---- Exportar CSV -------------------------------------------------------
+
+// CSV com ";" e vírgula decimal (abre direto no Excel em português).
+export function toCSV(rows) {
+  const cell = (v) => {
+    const s = String(v ?? '');
+    return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return rows.map((r) => r.map(cell).join(';')).join('\r\n');
+}
+
+export const centsToDecimal = (cents) => (cents / 100).toFixed(2).replace('.', ',');
