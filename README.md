@@ -40,6 +40,7 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 | `js/charts.js` | Gráficos em SVG, sem bibliotecas |
 | `js/statement.js` | Leitura de extratos CSV e OFX (sem tela) |
 | `js/sync.js` + `js/config.js` | Sincronização com o Google Drive |
+| `js/bosses-art.js` | Desenhos dos 8 chefões da Arena (SVG, 4 expressões cada) |
 | `js/app.js` | Telas e navegação |
 | `sw.js` + `manifest.webmanifest` | Instalação e funcionamento offline |
 

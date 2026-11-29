@@ -1,10 +1,11 @@
 // Telas e navegação. Usa db.js (dados) e core.js (regras).
-import * as db from './db.js?v=11';
-import * as core from './core.js?v=11';
-import { donut, bars, line } from './charts.js?v=11';
-import * as statement from './statement.js?v=11';
-import * as sync from './sync.js?v=11';
-import { GOOGLE_CLIENT_ID } from './config.js?v=11';
+import * as db from './db.js?v=12';
+import * as core from './core.js?v=12';
+import { donut, bars, line } from './charts.js?v=12';
+import * as statement from './statement.js?v=12';
+import * as sync from './sync.js?v=12';
+import { GOOGLE_CLIENT_ID } from './config.js?v=12';
+import * as art from './bosses-art.js?v=12';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1586,6 +1587,15 @@ function openGoalSheet(id) {
 // ---- Chefões (dívidas) --------------------------------------------------
 
 const debtStatuses = () => state.debts.map((d) => core.debtStatus(d, state.transactions));
+const bossModel = (debt, s) => debt.model || art.defaultBossModel(debt.kind, s?.maxHp);
+// Último golpe, para a barra mostrar o "dano fantasma" nos segmentos perdidos.
+let lastHit = null;
+
+// Cores do "covil" do chefão (claro / escuro).
+function lairStyle(model) {
+  const [l, d] = (art.BOSS_MODELS[model] || art.BOSS_MODELS.goblin).lair;
+  return `--lair-l:${l};--lair-d:${d}`;
+}
 
 function hpBar(ratio, extraClass = '') {
   const pct = Math.max(0, Math.min(100, ratio * 100));
@@ -1594,24 +1604,48 @@ function hpBar(ratio, extraClass = '') {
     <span style="width:${pct}%"></span></div>`;
 }
 
-function bossRow(s) {
+// Barra de vida em segmentos: um por parcela (vermelhos = atrasadas).
+function segBar(s) {
+  const total = s.debt.installments;
+  if (total > 60) return hpBar(s.ratio, 'big-hp');
+  const filled = s.remainingCount;
+  const ghost = lastHit?.debtId === s.debt.id ? lastHit.count : 0;
+  const late = s.overdue.length;
+  const level = s.ratio > 0.66 ? 'high' : s.ratio > 0.33 ? 'mid' : 'low';
+  let cells = '';
+  for (let i = 0; i < total; i++) {
+    const cls = i < filled ? (i < late ? 'on late' : 'on') : i < filled + ghost ? 'ghost' : '';
+    cells += `<i class="${cls}"></i>`;
+  }
+  return `<div class="seg-hp ${level}" role="meter" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${filled}"
+    aria-label="Vida: faltam ${filled} de ${total} parcelas">${cells}</div>`;
+}
+
+function bossCard(s) {
   const d = s.debt;
-  return `<button class="boss-row" data-boss="${esc(d.id)}">
-    <span class="boss-face" aria-hidden="true">${s.tier.emoji}</span>
-    <span class="info"><strong>${esc(d.name)} <small class="muted">${s.tier.label}</small></strong>
+  const model = bossModel(d, s);
+  const next = s.nextDue;
+  return `<button class="boss-card" data-boss="${esc(d.id)}">
+    <span class="boss-thumb" style="${lairStyle(model)}">${art.bossSvg(model, s.phase.key)}</span>
+    <span class="info">
+      <span class="boss-name"><strong>${esc(d.name)}</strong><small class="tier tier-${s.tier.key}">${s.tier.label}</small></span>
       ${hpBar(s.ratio)}
-      <span class="small muted">❤️ ${core.formatMoney(s.hp)} · faltam ${s.remainingCount} parcela(s)${s.overdue.length ? ` · <b class="expense">${s.overdue.length} atrasada(s) 🩸</b>` : ''}</span></span>
-    <span class="boss-phase" aria-hidden="true">${s.phase.face}</span>
+      <span class="small muted">❤️ ${core.formatMoney(s.hp)} · faltam ${s.remainingCount}</span>
+      ${s.overdue.length ? `<span class="small expense">🩸 ${s.overdue.length} atrasada(s): ele está se curando</span>`
+        : next ? `<span class="small muted">Próxima parcela: ${core.formatDate(next.date).slice(0, 5)}</span>` : ''}
+    </span>
   </button>`;
 }
 
-function cardBossRow(b) {
-  return `<button class="boss-row" data-card="${esc(b.card.id)}" data-invoice="${esc(b.key)}">
-    <span class="boss-face" aria-hidden="true">🦂</span>
-    <span class="info"><strong>${esc(b.name)} <small class="muted">Rotativo</small></strong>
+function cardBossCard(b) {
+  return `<button class="boss-card rotativo" data-card="${esc(b.card.id)}" data-invoice="${esc(b.key)}">
+    <span class="boss-thumb" style="${lairStyle('dragao')}">${art.bossSvg('dragao', b.phase.key)}</span>
+    <span class="info">
+      <span class="boss-name"><strong>${esc(b.name)}</strong><small class="tier tier-rotativo">Rotativo</small></span>
       ${hpBar(b.ratio)}
-      <span class="small muted">❤️ ${core.formatMoney(b.hp)} · venceu ${core.formatDate(b.inv.due)} · <b class="expense">juros altos!</b></span></span>
-    <span class="boss-phase" aria-hidden="true">${b.phase.face}</span>
+      <span class="small muted">❤️ ${core.formatMoney(b.hp)} · venceu ${core.formatDate(b.inv.due).slice(0, 5)}</span>
+      <span class="small expense">Juros altíssimos: derrote primeiro!</span>
+    </span>
   </button>`;
 }
 
@@ -1622,8 +1656,8 @@ function bossesHomeCard() {
   const total = active.reduce((s, x) => s + x.hp, 0) + cards.reduce((s, b) => s + b.hp, 0);
   return `<section class="card"><div class="card-head"><h3>⚔️ Chefões · ${core.formatMoney(total)}</h3>
     <button class="chip" data-action="bosses">Arena</button></div>
-    ${cards.map(cardBossRow).join('')}${active.slice(0, 3).map(bossRow).join('')}
-    ${active.length > 3 ? `<p class="muted small" style="margin:6px 0 0">e mais ${active.length - 3} na arena.</p>` : ''}</section>`;
+    <div class="boss-list">${cards.map(cardBossCard).join('')}${active.slice(0, 2).map(bossCard).join('')}</div>
+    ${active.length > 2 ? `<p class="muted small" style="margin:6px 0 0">e mais ${active.length - 2} na Arena.</p>` : ''}</section>`;
 }
 
 function viewBosses() {
@@ -1638,27 +1672,28 @@ function viewBosses() {
   const snowball = core.attackOrder(active, 'snowball');
   const hasRates = active.some((s) => Number(s.debt.monthlyRate) > 0);
   const fallen = [
-    ...defeated.map((s) => ({ face: s.tier.emoji, name: s.debt.name, date: s.defeatedAt, value: s.maxHp })),
-    ...cards.defeated.map((b) => ({ face: '🦂', name: b.name, date: b.defeatedAt, value: b.maxHp })),
+    ...defeated.map((s) => ({ model: bossModel(s.debt, s), name: s.debt.name, date: s.defeatedAt, value: s.maxHp })),
+    ...cards.defeated.map((b) => ({ model: 'dragao', name: b.name, date: b.defeatedAt, value: b.maxHp })),
   ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const count = active.length + cards.active.length;
 
   return `
     <section class="hero boss-hero">
       <div class="label">Vida total dos chefões</div>
       <div class="big">${core.formatMoney(total)}</div>
-      ${maxTotal ? hpBar(maxTotal ? total / maxTotal : 0, 'hero-hp') : ''}
+      ${maxTotal ? hpBar(total / maxTotal, 'hero-hp') : ''}
       <div class="split">
-        <div><small>Chefões na arena</small><strong>${active.length + cards.active.length}</strong></div>
-        <div><small>Parcelas por mês</small><strong>${core.formatMoney(monthly)}</strong></div>
+        <div><small>Chefões na Arena</small><strong>${count}</strong></div>
+        <div><small>Derrotados</small><strong>${fallen.length}</strong></div>
+        <div><small>Parcelas/mês</small><strong>${core.formatMoney(monthly)}</strong></div>
       </div>
     </section>
 
-    ${cards.active.length ? `<section class="card"><h3>🦂 Fatura no rotativo</h3>
-      ${cards.active.map(cardBossRow).join('')}
-      <p class="small expense" style="margin:8px 0 0">O rotativo do cartão é a dívida mais cara que existe (geralmente mais de 10% ao mês). Derrote este chefão primeiro!</p></section>` : ''}
-
-    ${active.length ? `<section class="card"><h3>Chefões das dívidas</h3>${active.map(bossRow).join('')}</section>`
-      : cards.active.length ? '' : `<section class="card">${emptyState('🛡️', 'Nenhum chefão na arena.<br>Cadastre um empréstimo, consignado ou financiamento para começar a luta.')}</section>`}
+    ${count ? `<div class="boss-list">${cards.active.map(cardBossCard).join('')}${active.map(bossCard).join('')}</div>`
+      : `<section class="card arena-empty">
+          <div class="arena-empty-art">${['slime', 'goblin', 'polvo'].map((m) => `<span class="boss-thumb" style="${lairStyle(m)}">${art.bossSvg(m, 'full')}</span>`).join('')}</div>
+          <p><strong>A Arena está vazia.</strong><br><span class="muted small">Cadastre um empréstimo, consignado, financiamento ou acordo. Cada um vira um chefão, e cada parcela paga é um golpe.</span></p>
+        </section>`}
 
     <button class="btn" data-action="new-debt">⚔️ Cadastrar dívida</button>
 
@@ -1668,8 +1703,10 @@ function viewBosses() {
       <p class="muted small" style="margin:0">Pague as parcelas de todos em dia e use o dinheiro extra para golpes críticos no primeiro da lista.</p></section>` : ''}
 
     ${fallen.length ? `<h3 class="section-title" style="margin-top:22px">🏆 Salão dos derrotados</h3>
-      <section class="card">${fallen.map((f) => `<div class="limit-row"><label>💀 ${f.face} ${esc(f.name)}</label>
-        <span class="small muted">${f.date ? core.formatDate(f.date) : ''} · ${core.formatMoney(f.value)}</span></div>`).join('')}</section>` : ''}`;
+      <div class="trophies">${fallen.map((t) => `<div class="trophy">
+        <span class="boss-thumb" style="${lairStyle(t.model)}">${art.bossSvg(t.model, 'dead')}</span>
+        <strong>${esc(t.name)}</strong>
+        <small>${t.date ? core.formatDate(t.date) : ''}<br>${core.formatMoney(t.value)}</small></div>`).join('')}</div>` : ''}`;
 }
 
 function openDebtForm(existing, preset = {}) {
@@ -1687,6 +1724,10 @@ function openDebtForm(existing, preset = {}) {
       <div class="field"><label for="b-name">Nome</label>
         <input id="b-name" type="text" maxlength="40" placeholder="Ex.: Consignado Banco X, Financiamento do carro" value="${esc(debt.name)}"></div>
       <div class="field"><label for="b-kind">Tipo</label><select id="b-kind">${kindOpts}</select></div>
+      <div class="field"><label>Escolha o chefão</label>
+        <div class="model-grid" id="b-models">${art.BOSS_MODEL_KEYS.map((k) => `<button type="button" data-model="${k}" aria-pressed="false" title="${esc(art.BOSS_MODELS[k].name)}">
+          ${art.bossSvg(k, 'full')}<small>${esc(art.BOSS_MODELS[k].name.split(' ')[0])}</small></button>`).join('')}</div>
+        <p class="muted small" id="b-model-name" style="margin:6px 0 0"></p></div>
       <div class="row2">
         <div class="field"><label for="b-value">Valor da parcela (R$)</label>
           <input id="b-value" inputmode="decimal" placeholder="0,00" value="${debt.installmentValue ? centsToInput(debt.installmentValue) : ''}"></div>
@@ -1716,6 +1757,27 @@ function openDebtForm(existing, preset = {}) {
   const form = $('#debt-form');
   if (!existing) setTimeout(() => $('#b-name').focus(), 60);
 
+  // Modelo do chefão: sugerido pelo tipo até a pessoa escolher um.
+  let model = debt.model || null;
+  const showModel = () => {
+    const v = read();
+    const max = (v.installments || 0) * (Number.isFinite(v.installmentValue) ? v.installmentValue : 0);
+    const chosen = model || art.defaultBossModel(v.kind, max);
+    form.querySelectorAll('[data-model]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.model === chosen);
+      b.setAttribute('aria-pressed', String(b.dataset.model === chosen));
+    });
+    const m = art.BOSS_MODELS[chosen];
+    $('#b-model-name').textContent = `${m.name}: ${m.desc.toLowerCase()}${model ? '' : ' (sugerido)'}`;
+    return chosen;
+  };
+  form.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-model]');
+    if (!b) return;
+    model = b.dataset.model;
+    showModel();
+  });
+
   const read = () => ({
     name: $('#b-name').value.trim(),
     kind: $('#b-kind').value,
@@ -1742,10 +1804,11 @@ function openDebtForm(existing, preset = {}) {
       <small>de ${core.formatMoney(max)} · faltam ${left} parcela(s)${end ? ` · derrota prevista em ${esc(core.monthLabel(core.monthKey(end)).toLowerCase())}` : ''}</small>`;
   };
   preview();
-  form.addEventListener('input', preview);
+  showModel();
+  form.addEventListener('input', () => { preview(); showModel(); });
   form.addEventListener('change', (e) => {
     if (e.target.id === 'b-kind' && !existing && e.target.value === 'consignado') $('#b-payroll').checked = true;
-    preview();
+    preview(); showModel();
   });
 
   $('#b-delete')?.addEventListener('click', async () => {
@@ -1784,6 +1847,7 @@ function openDebtForm(existing, preset = {}) {
       id: existing?.id || `debt-${core.uid()}`,
       createdAt: existing?.createdAt || Date.now(),
       icon: core.DEBT_KINDS[v.kind].icon,
+      model: showModel(),
       amortizedCount: debt.amortizedCount || 0,
     };
     const paidInApp = inst.filter((t) => t.paid);
@@ -1811,39 +1875,44 @@ function openBossSheet(id) {
   const debt = state.debts.find((d) => d.id === id);
   if (!debt) return;
   const s = core.debtStatus(debt, state.transactions);
+  const model = bossModel(debt, s);
   const next = s.nextDue;
   const upcoming = core.debtInstallments(debt, state.transactions).filter((t) => !t.paid).slice(0, 4);
-  openSheet(`${s.tier.emoji} ${debt.name}`, `<div id="boss-sheet" class="boss-sheet">
-    <div class="boss-stage">
-      <div class="boss-big" id="boss-big" aria-hidden="true">${s.defeated ? '💀' : s.tier.emoji}<span class="boss-mood">${s.phase.face}</span></div>
-      <p class="boss-taunt">“${esc(core.bossTaunt(debt.id, s.phase))}”</p>
-      <div class="small muted">${s.tier.label} · ${esc(core.DEBT_KINDS[debt.kind]?.label || '')}</div>
+  const phase = s.defeated ? 'dead' : s.phase.key;
+  openSheet(debt.name, `<div id="boss-sheet" class="boss-sheet">
+    <div class="boss-stage" style="${lairStyle(model)}">
+      <span class="tier tier-${s.tier.key}">${s.tier.label} · ${esc(core.DEBT_KINDS[debt.kind]?.label || '')}</span>
+      <div class="boss-fig" id="boss-fig">${art.bossSvg(model, phase, { label: art.BOSS_MODELS[model].name })}</div>
+      <p class="boss-taunt">“${esc(core.bossTaunt(debt.id, s.defeated ? core.bossPhase(0, 1) : s.phase))}”</p>
     </div>
-    ${hpBar(s.ratio, 'big-hp')}
-    <div class="row-between small"><span>❤️ <strong>${core.formatMoney(s.hp)}</strong> de ${core.formatMoney(s.maxHp)}</span><span>${Math.round(s.ratio * 100)}%</span></div>
+    ${segBar(s)}
+    <div class="row-between small hp-line"><span>❤️ <strong>${core.formatMoney(s.hp)}</strong> de ${core.formatMoney(s.maxHp)}</span><span>${Math.round(s.ratio * 100)}%</span></div>
     ${s.heal ? `<p class="small expense">🩸 O chefão está se curando: ${s.overdue.length} parcela(s) atrasada(s) somam cerca de ${core.formatMoney(s.heal)} de multa e juros.</p>` : ''}
     <div class="invoice-total" style="margin-top:12px">
       <div><small>Parcelas pagas</small><strong>${s.paidCount} de ${debt.installments}</strong></div>
       <div><small>Faltam</small><strong>${s.remainingCount}</strong></div>
       <div><small>Derrota prevista</small><strong>${s.payoffDate ? `${core.monthShort(core.monthKey(s.payoffDate))}/${s.payoffDate.slice(2, 4)}` : '—'}</strong></div>
     </div>
-    ${s.defeated ? '<p class="income"><strong>🏆 Chefão derrotado!</strong></p>' : `
-    ${next && !debt.payroll ? `<button class="btn" type="button" id="boss-attack">⚔️ Atacar: pagar parcela ${next.seriesIndex}/${next.seriesCount} (${core.formatMoney(next.amount)})</button>` : ''}
-    ${debt.payroll ? '<p class="small muted">Desconto em folha: cada parcela é um golpe automático no vencimento.</p>' : ''}
-    <button class="btn secondary" type="button" id="boss-crit">💥 Golpe crítico (amortizar)</button>`}
+    ${s.defeated ? '<p class="income" style="text-align:center"><strong>🏆 Chefão derrotado!</strong></p>' : ''}
+    ${debt.payroll && !s.defeated ? '<p class="small muted">Desconto em folha: cada parcela é um golpe automático no vencimento.</p>' : ''}
     ${upcoming.length ? `<h3 class="small muted" style="margin-top:16px">Próximas parcelas</h3>
       <div class="tx-list" style="box-shadow:none;border:1px solid var(--line)">${upcoming.map(txRow).join('')}</div>` : ''}
     <button class="btn secondary" type="button" id="boss-edit" style="margin-top:16px">Editar dívida</button>
     <button class="btn secondary" type="button" data-close>Fechar</button>
+    ${s.defeated ? '' : `<div class="attack-bar">
+      ${next && !debt.payroll ? `<button class="btn attack" type="button" id="boss-attack">⚔️ Atacar · parcela ${next.seriesIndex}/${next.seriesCount}<small>${core.formatMoney(next.amount)}</small></button>` : ''}
+      <button class="btn crit" type="button" id="boss-crit">💥 Golpe crítico<small>amortizar</small></button>
+    </div>`}
   </div>`);
+  lastHit = null;
 
   $('#boss-sheet').addEventListener('click', async (e) => {
-    if (e.target.id === 'boss-attack' && next) {
+    if (e.target.closest('#boss-attack') && next) {
       next.paid = true;
       await db.put('transactions', next);
       return afterHit(debt, s, next.amount, { reopen: true });
     }
-    if (e.target.id === 'boss-crit') return openCriticalHit(debt);
+    if (e.target.closest('#boss-crit')) return openCriticalHit(debt);
     if (e.target.id === 'boss-edit') return openDebtForm(debt);
     const toggle = e.target.closest('[data-toggle]');
     if (toggle) { await togglePaid(toggle.dataset.toggle); if (!$('#sheet').hidden && $('#boss-sheet')) openBossSheet(id); return; }
@@ -1853,30 +1922,49 @@ function openBossSheet(id) {
 }
 
 // Depois de um golpe: animação, dano e (se zerou) a vitória.
-function afterHit(debt, before, damage, { critical = false, reopen = false } = {}) {
+function afterHit(debt, before, damage, { critical = false, reopen = false, hits = 1 } = {}) {
   const after = core.debtStatus(debt, state.transactions);
   render();
   if (after.defeated && !before?.defeated) return showVictory(debt, after);
-  if (reopen || $('#boss-sheet')) openBossSheet(debt.id);
-  const big = $('#boss-big');
-  if (big) {
-    big.classList.remove('hit', 'crit');
-    void big.offsetWidth;
-    big.classList.add(critical ? 'crit' : 'hit');
+  if (reopen || $('#boss-sheet')) {
+    openBossSheet(debt.id);
+    lastHit = { debtId: debt.id, count: hits };
+    const bar = $('#boss-sheet .seg-hp');
+    if (bar) bar.outerHTML = segBar(after);
+    lastHit = null;
+  }
+  const fig = $('#boss-fig');
+  if (fig) {
+    fig.classList.remove('hit', 'crit');
+    void fig.offsetWidth;
+    fig.classList.add(critical ? 'crit' : 'hit');
     const dmg = document.createElement('span');
     dmg.className = `dmg ${critical ? 'crit' : ''}`;
     dmg.textContent = `−${core.formatMoney(damage)}`;
-    big.appendChild(dmg);
+    fig.appendChild(dmg);
+    if (critical) fig.insertAdjacentHTML('beforeend', '<span class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>');
   }
   const phaseChanged = before && before.phase.key !== after.phase.key;
-  toast(`${critical ? '💥 Golpe crítico!' : '⚔️ Golpe!'} −${core.formatMoney(damage)}${phaseChanged ? ` · ${after.phase.face} o chefão está enfraquecendo!` : ''}`);
+  toast(`${critical ? '💥 Golpe crítico!' : '⚔️ Golpe!'} −${core.formatMoney(damage)}${phaseChanged ? ' · o chefão está enfraquecendo!' : ''}`);
+}
+
+function confetti(n = 28) {
+  const colors = ['#f2b84b', '#e0505f', '#4cc58d', '#6f8cff', '#a67ce0', '#3fb7a0'];
+  return `<div class="confetti" aria-hidden="true">${Array.from({ length: n }, (_, i) => {
+    const left = (i * 37) % 100;
+    const delay = ((i * 53) % 90) / 100;
+    const dur = 1.6 + ((i * 29) % 70) / 100;
+    return `<i style="left:${left}%;background:${colors[i % colors.length]};animation-delay:${delay}s;animation-duration:${dur}s"></i>`;
+  }).join('')}</div>`;
 }
 
 function showVictory(debt, s) {
+  const model = bossModel(debt, s);
   const started = core.debtInstallments(debt, state.transactions)[0]?.date || core.todayISO();
   const months = Math.max(1, Math.round(core.daysBetween(started, s.defeatedAt || core.todayISO()) / 30));
   openSheet('🏆 Vitória!', `<div class="victory">
-    <div class="victory-face" aria-hidden="true">💀${s.tier.emoji}</div>
+    ${confetti()}
+    <div class="boss-stage victory-stage" style="${lairStyle(model)}"><div class="boss-fig fallen">${art.bossSvg(model, 'dead')}</div></div>
     <h3>Você derrotou ${esc(debt.name)}!</h3>
     <p class="muted">${s.tier.label} vencido em ${months} ${months === 1 ? 'mês' : 'meses'} de luta no app.</p>
     <div class="invoice-total">
@@ -1948,7 +2036,7 @@ function openCriticalHit(debt) {
     await db.put('debts', updated);
     state.transactions = state.transactions.filter((t) => !removedList.includes(t)).concat(extra);
     state.debts = state.debts.map((d) => (d.id === debt.id ? updated : d));
-    afterHit(updated, s, damage, { critical: true, reopen: true });
+    afterHit(updated, s, damage, { critical: true, reopen: true, hits: n });
   });
 }
 
