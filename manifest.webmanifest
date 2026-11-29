@@ -8,7 +8,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "lang": "pt-BR",
-  "background_color": "#f4f6fb",
+  "background_color": "#1f3a8a",
   "theme_color": "#1f3a8a",
   "shortcuts": [
     { "name": "Nova despesa", "short_name": "Despesa", "url": "./?novo=despesa", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },

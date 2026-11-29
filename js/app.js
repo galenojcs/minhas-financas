@@ -1,14 +1,14 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
-import * as db from './db.js?v=23';
-import * as core from './core.js?v=23';
-import { GOOGLE_CLIENT_ID } from './config.js?v=23';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=23';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=23';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=23';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=23';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=23';
-import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=23';
-import { listResultsHtml, openListFilters, render } from './views.js?v=23';
+import * as db from './db.js?v=25';
+import * as core from './core.js?v=25';
+import { GOOGLE_CLIENT_ID } from './config.js?v=25';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=25';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=25';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=25';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=25';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=25';
+import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=25';
+import { listResultsHtml, openListFilters, render } from './views.js?v=25';
 
 // ---- Carregar dados -----------------------------------------------------
 
@@ -256,10 +256,47 @@ export async function start() {
   openFromShortcut();
   setupSync();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js')
-      .then(() => { if (state.reminders.notify) setupBackgroundReminders(); })
+      .then((reg) => {
+        if (state.reminders.notify) setupBackgroundReminders();
+        watchForUpdates(reg, hadController);
+      })
       .catch((err) => console.warn('SW:', err));
   }
+}
+
+// ---- Nova versão --------------------------------------------------------
+// Quando uma versão nova é publicada, o service worker novo assume, mas a
+// tela aberta continua com o código antigo. O app avisa e recarrega quando a
+// pessoa tocar (nunca sozinho, para não perder um formulário aberto). No
+// iPhone o app fica dias aberto em segundo plano: ao voltar para ele, confere
+// se há versão nova (no máximo uma vez a cada 30 minutos).
+const UPDATE_CHECK_MS = 30 * 60 * 1000;
+
+export function showUpdateBanner() {
+  if ($('#update-banner')) return;
+  const b = document.createElement('button');
+  b.id = 'update-banner';
+  b.type = 'button';
+  b.className = 'sync-banner update-banner';
+  b.textContent = '✨ Nova versão do app disponível · toque para atualizar';
+  b.addEventListener('click', () => {
+    if (!$('#sheet').hidden && !confirm('Há um formulário aberto. Atualizar agora e perder o que não foi salvo?')) return;
+    location.reload();
+  });
+  document.body.appendChild(b);
+}
+
+function watchForUpdates(reg, hadController) {
+  // Na primeira instalação não há versão antiga: nada a avisar.
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) showUpdateBanner(); });
+  let lastCheck = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || Date.now() - lastCheck < UPDATE_CHECK_MS) return;
+    lastCheck = Date.now();
+    reg.update().catch(() => {});
+  });
 }
 
 start();

@@ -449,6 +449,11 @@ button.sync-banner { cursor: pointer; }
 .backup-banner .x { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 99px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .storage-note { margin: 10px 4px 0; }
+/* Aviso de nova versão: fica por cima de tudo até a pessoa tocar. */
+.update-banner {
+  position: fixed; z-index: 40; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+  width: auto; max-width: 92vw; margin: 0; box-shadow: 0 6px 20px rgba(0, 0, 0, .18);
+}
 .hero-tip { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
 
 /* Lançamento rápido */

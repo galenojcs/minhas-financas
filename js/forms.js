@@ -1,9 +1,9 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=23';
-import * as core from './core.js?v=23';
-import { afterHit, openDebtForm } from './arena.js?v=23';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, openSheet, PAID_LABEL, planFor, state, toast } from './ui.js?v=23';
-import { render, txRow } from './views.js?v=23';
+import * as db from './db.js?v=25';
+import * as core from './core.js?v=25';
+import { afterHit, openDebtForm } from './arena.js?v=25';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, openSheet, PAID_LABEL, planFor, state, toast } from './ui.js?v=25';
+import { render, txRow } from './views.js?v=25';
 
 export function openTransactionForm(existing, preset = {}) {
   if (existing?.type === 'invoice') return openInvoicePaymentDetail(existing);

@@ -1,31 +1,31 @@
 // Service worker: guarda os arquivos do app para funcionar sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para o
 // celular baixar a nova versão.
-const VERSION = 'v23';
+const VERSION = 'v25';
 const CACHE = `financas-${VERSION}`;
 const FILES = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/app.css?v=23',
-  './js/app.js?v=23',
-  './js/theme.js?v=23',
-  './js/ui.js?v=23',
-  './js/views.js?v=23',
-  './js/forms.js?v=23',
-  './js/goals-ui.js?v=23',
-  './js/arena.js?v=23',
-  './js/files.js?v=23',
-  './js/sync-ui.js?v=23',
-  './js/core.js?v=23',
-  './js/db.js?v=23',
-  './js/charts.js?v=23',
-  './js/statement.js?v=23',
-  './js/sync.js?v=23',
-  './js/config.js?v=23',
-  './js/bosses-art.js?v=23',
-  './js/hero.js?v=23',
-  './js/hero-art.js?v=23',
+  './css/app.css?v=25',
+  './js/app.js?v=25',
+  './js/theme.js?v=25',
+  './js/ui.js?v=25',
+  './js/views.js?v=25',
+  './js/forms.js?v=25',
+  './js/goals-ui.js?v=25',
+  './js/arena.js?v=25',
+  './js/files.js?v=25',
+  './js/sync-ui.js?v=25',
+  './js/core.js?v=25',
+  './js/db.js?v=25',
+  './js/charts.js?v=25',
+  './js/statement.js?v=25',
+  './js/sync.js?v=25',
+  './js/config.js?v=25',
+  './js/bosses-art.js?v=25',
+  './js/hero.js?v=25',
+  './js/hero-art.js?v=25',
   './img/chefoes/caveira.webp',
   './img/chefoes/dragao.webp',
   './img/chefoes/fantasma.webp',
@@ -56,26 +56,57 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Primeiro tenta a rede (para pegar atualizações); sem internet, usa o cache.
+// Primeiro tenta a rede (para pegar atualizações). Sem internet, usa o cache.
+// Com internet ruim (conectado, mas sem resposta), espera no máximo
+// NETWORK_WAIT e abre pelo cache; a resposta da rede, se chegar, atualiza o
+// cache para a próxima vez.
+const NETWORK_WAIT = 3000;
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const navigate = req.mode === 'navigate';
+  // Arquivos com versão no endereço (app.js?v=24) nunca mudam dentro da mesma
+  // versão: se já estão guardados, saem direto do cache, sem esperar a rede.
+  // Por isso é preciso rodar o versao.py sempre que mudar um arquivo.
+  if (new URL(req.url).searchParams.has('v')) {
+    event.respondWith(caches.match(req).then((hit) => hit || networkFirst(event, req, navigate)));
+    return;
+  }
+  event.respondWith(networkFirst(event, req, navigate));
+});
+
+function networkFirst(event, req, navigate) {
   // cache: 'no-cache' confere com o servidor se há versão nova (evita misturar
   // arquivos novos e antigos guardados pelo navegador depois de uma atualização).
-  event.respondWith(
-    (req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache' }) : fetch(req, { cache: 'no-cache' }))
-      .then((res) => {
-        // Só guarda respostas boas: uma página de erro do servidor não pode
-        // virar a tela do app sem internet.
-        if (res.ok && res.type === 'basic') {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html'))),
-  );
-});
+  const network = (navigate ? fetch(req.url, { cache: 'no-cache' }) : fetch(req, { cache: 'no-cache' }))
+    .then((res) => {
+      // Só guarda respostas boas: uma página de erro do servidor não pode
+      // virar a tela do app sem internet.
+      if (res.ok && res.type === 'basic') {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy));
+      }
+      return res;
+    });
+  // A página inicial serve de reserva só para abrir o app (?novo=despesa...),
+  // nunca no lugar de um arquivo que falta.
+  const fromCache = () => caches.match(req).then((hit) => hit || (navigate ? caches.match('./index.html') : undefined));
+
+  // Mantém o service worker vivo até a rede responder (para atualizar o cache).
+  try { event.waitUntil(network.catch(() => {})); } catch { /* evento já encerrado */ }
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (res) => { if (!done && res) { done = true; resolve(res); } };
+    const timer = setTimeout(() => fromCache().then(finish), NETWORK_WAIT);
+    network
+      .then((res) => { clearTimeout(timer); finish(res); })
+      .catch(() => {
+        clearTimeout(timer);
+        fromCache().then((hit) => { finish(hit || Response.error()); });
+      });
+  });
+}
 
 // ---- Lembretes com o app fechado ----------------------------------------
 // No Chrome do Android, com o app instalado, o navegador acorda este
