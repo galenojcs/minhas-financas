@@ -1,20 +1,20 @@
 // Service worker: guarda os arquivos do app para funcionar sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para o
 // celular baixar a nova versão.
-const VERSION = 'v10';
+const VERSION = 'v11';
 const CACHE = `financas-${VERSION}`;
 const FILES = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/app.css?v=10',
-  './js/app.js?v=10',
-  './js/core.js?v=10',
-  './js/db.js?v=10',
-  './js/charts.js?v=10',
-  './js/statement.js?v=10',
-  './js/sync.js?v=10',
-  './js/config.js?v=10',
+  './css/app.css?v=11',
+  './js/app.js?v=11',
+  './js/core.js?v=11',
+  './js/db.js?v=11',
+  './js/charts.js?v=11',
+  './js/statement.js?v=11',
+  './js/sync.js?v=11',
+  './js/config.js?v=11',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

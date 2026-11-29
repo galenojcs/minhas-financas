@@ -1,10 +1,10 @@
 // Telas e navegação. Usa db.js (dados) e core.js (regras).
-import * as db from './db.js?v=10';
-import * as core from './core.js?v=10';
-import { donut, bars, line } from './charts.js?v=10';
-import * as statement from './statement.js?v=10';
-import * as sync from './sync.js?v=10';
-import { GOOGLE_CLIENT_ID } from './config.js?v=10';
+import * as db from './db.js?v=11';
+import * as core from './core.js?v=11';
+import { donut, bars, line } from './charts.js?v=11';
+import * as statement from './statement.js?v=11';
+import * as sync from './sync.js?v=11';
+import { GOOGLE_CLIENT_ID } from './config.js?v=11';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -124,7 +124,7 @@ const monthTx = () => core.byMonth(state.transactions, state.month);
 
 // ---- Renderização -------------------------------------------------------
 
-const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Chefões' };
+const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena' };
 
 function render() {
   const monthNav = !TITLES[state.view];
@@ -703,7 +703,10 @@ function openTransactionForm(existing, preset = {}) {
           value="${form.amount ? centsToInput(form.amount) : ''}"></div>
       <div class="field"><label for="f-desc">Descrição</label>
         <input id="f-desc" type="text" maxlength="80" placeholder="Ex.: Aluguel, padaria, salário" value="${esc(form.description)}"></div>
-      <div class="field" id="f-cat-field"><label>Categoria</label><div class="cat-grid" id="cat-grid"></div></div>
+      <div class="field" id="f-cat-field"><label>Categoria</label><div class="cat-grid" id="cat-grid"></div>
+        <div class="debt-hint" id="f-debt-hint" hidden>⚔️ É uma dívida parcelada (empréstimo, consignado, acordo)?
+          <button type="button" class="chip" id="f-to-arena">Cadastrar na Arena</button>
+          <small>Na Arena ela vira um chefão: as parcelas são criadas sozinhas e cada pagamento tira vida dele. Aqui você registra só este pagamento.</small></div></div>
       <div class="field"><label for="f-tags">Tags <span class="muted small">(opcional, separe por vírgula)</span></label>
         <input id="f-tags" type="text" maxlength="120" placeholder="Ex.: viagem, trabalho" autocomplete="off" value="${esc((form.tags || []).join(', '))}">
         ${tagSuggest.length ? `<div class="tag-suggest">${tagSuggest.map((x) => `<button type="button" class="chip" data-add-tag="${esc(x.tag)}">#${esc(x.tag)}</button>`).join('')}</div>` : ''}</div>
@@ -750,6 +753,7 @@ function openTransactionForm(existing, preset = {}) {
     $('#f-account-label').textContent = transfer ? 'Da conta' : form.type === 'expense' && state.cards.length ? 'Conta ou cartão' : 'Conta';
     $('#f-paid-label').textContent = PAID_LABEL[form.type];
     $('#cat-grid').innerHTML = catsHtml();
+    refreshDebtHint();
     // Só despesas podem ir para o cartão de crédito.
     const sel = $('#f-account');
     const current = sel.value || (form.cardId ? `card:${form.cardId}` : form.accountId);
@@ -762,6 +766,11 @@ function openTransactionForm(existing, preset = {}) {
     if (sel.selectedIndex < 0) sel.value = state.accounts[0].id;
     refreshCard();
     refreshRepeat();
+  }
+
+  // Categoria "Dívidas" num lançamento avulso: sugere cadastrar o chefão.
+  function refreshDebtHint() {
+    $('#f-debt-hint').hidden = !(form.type === 'expense' && form.categoryId === core.DEBT_CATEGORY_ID && !existing?.debtId);
   }
 
   // Compra no cartão: não tem "pago/pendente" (quem paga é a fatura) e
@@ -835,10 +844,16 @@ function openTransactionForm(existing, preset = {}) {
       input.value = core.parseTags(`${input.value},${tagBtn.dataset.addTag}`).join(', ');
       return;
     }
+    if (e.target.id === 'f-to-arena') {
+      state.view = 'bosses';
+      render();
+      return openDebtForm(null, { name: $('#f-desc').value.trim(), installmentValue: core.parseAmount($('#f-amount').value) || 0, accountId: $('#f-account').value.startsWith('card:') ? undefined : $('#f-account').value });
+    }
     const catBtn = e.target.closest('[data-cat]');
     if (catBtn) {
       form.categoryId = catBtn.dataset.cat;
       $('#cat-grid').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === catBtn));
+      refreshDebtHint();
       return;
     }
     if (e.target.id === 'f-delete') {
@@ -1657,11 +1672,12 @@ function viewBosses() {
         <span class="small muted">${f.date ? core.formatDate(f.date) : ''} · ${core.formatMoney(f.value)}</span></div>`).join('')}</section>` : ''}`;
 }
 
-function openDebtForm(existing) {
+function openDebtForm(existing, preset = {}) {
   const today = core.todayISO();
   const debt = existing ? { ...existing } : {
     name: '', kind: 'emprestimo', installmentValue: 0, installments: 12, paidBefore: 0,
     firstDue: today, accountId: state.accounts[0].id, monthlyRate: '', payroll: false,
+    ...Object.fromEntries(Object.entries(preset).filter(([, v]) => v !== undefined && v !== '')),
   };
   const inst = existing ? core.debtInstallments(existing, state.transactions) : [];
   const kindOpts = Object.entries(core.DEBT_KINDS).map(([k, v]) =>
