@@ -1,7 +1,7 @@
 // Service worker: guarda os arquivos do app para funcionar sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para o
 // celular baixar a nova versão.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = `financas-${VERSION}`;
 const FILES = [
   './',
@@ -22,7 +22,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -37,8 +37,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  // cache: 'no-cache' confere com o servidor se há versão nova (evita misturar
+  // arquivos novos e antigos guardados pelo navegador depois de uma atualização).
   event.respondWith(
-    fetch(req)
+    (req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache' }) : fetch(req, { cache: 'no-cache' }))
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));

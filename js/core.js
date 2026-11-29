@@ -14,7 +14,10 @@ export const DEFAULT_CATEGORIES = [
   { id: 'cat-contas', name: 'Contas', type: 'expense', icon: '🧾', color: '#c9a227' },
   { id: 'cat-educacao', name: 'Educação', type: 'expense', icon: '📚', color: '#4f8f3a' },
   { id: 'cat-outros', name: 'Outros', type: 'expense', icon: '📦', color: '#8a8f98' },
+  { id: 'cat-dividas', name: 'Dívidas', type: 'expense', icon: '⚔️', color: '#b3423a' },
 ];
+
+export const DEBT_CATEGORY_ID = 'cat-dividas';
 
 export const DEFAULT_ACCOUNT = { id: 'acc-carteira', name: 'Carteira', icon: '👛', color: '#c9a227', initialBalance: 0 };
 
@@ -493,6 +496,12 @@ export function addDaysISO(dateISO, n) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+export function isoFromMs(ms) {
+  const d = new Date(ms);
+  const pad = (v) => String(v).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 export function daysBetween(fromISO, toISO) {
   const [a, b] = [fromISO, toISO].map((s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); });
   return Math.round((b - a) / 86400000);
@@ -617,3 +626,162 @@ export function toCSV(rows) {
 }
 
 export const centsToDecimal = (cents) => (cents / 100).toFixed(2).replace('.', ',');
+
+// ---- Chefões (dívidas) --------------------------------------------------
+// Cada dívida é um chefão: a vida dele é o que falta pagar. As parcelas são
+// despesas comuns ligadas à dívida (debtId). Pagar uma parcela = golpe;
+// amortizar (pagar a mais e o banco tirar as últimas parcelas) = golpe crítico.
+// Cartão só vira chefão quando a fatura vence sem ser paga inteira.
+
+export const DEBT_KINDS = {
+  consignado: { label: 'Consignado', icon: '💼' },
+  emprestimo: { label: 'Empréstimo pessoal', icon: '💸' },
+  financiamento: { label: 'Financiamento (casa, carro)', icon: '🏰' },
+  fatura: { label: 'Parcelamento de fatura', icon: '💳' },
+  outro: { label: 'Outra dívida', icon: '📜' },
+};
+
+// Tamanho do chefão pelo valor total (em centavos).
+export function bossTier(maxHp, kind) {
+  if (kind === 'financiamento') return { key: 'final', label: 'Chefe final', emoji: '🏰' };
+  if (maxHp <= 100000) return { key: 'lacaio', label: 'Lacaio', emoji: '👺' };
+  if (maxHp <= 1000000) return { key: 'elite', label: 'Elite', emoji: '👹' };
+  return { key: 'chefao', label: 'Chefão', emoji: '🐉' };
+}
+
+const TAUNTS = {
+  full: ['Você nunca vai me vencer!', 'Eu me alimento de juros…', 'Volte quando tiver coragem.'],
+  hurt: ['Isso foi só um arranhão!', 'Você está ficando forte…', 'Não vai ser tão fácil!'],
+  weak: ['Espere… vamos negociar!', 'Não… não pode ser!', 'Só mais um golpe e eu caio…'],
+  dead: ['Derrotado!'],
+};
+
+// Fase da luta pela vida que resta.
+export function bossPhase(hp, maxHp) {
+  const r = maxHp ? hp / maxHp : 0;
+  if (hp <= 0) return { key: 'dead', face: '💀', taunts: TAUNTS.dead };
+  if (r > 0.66) return { key: 'full', face: '😠', taunts: TAUNTS.full };
+  if (r > 0.33) return { key: 'hurt', face: '😰', taunts: TAUNTS.hurt };
+  return { key: 'weak', face: '😵', taunts: TAUNTS.weak };
+}
+
+// Frase escolhida sempre igual para o mesmo chefão e fase.
+export function bossTaunt(id, phase) {
+  const list = phase.taunts;
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return list[h % list.length];
+}
+
+// Parcelas que faltam criar: total − já pagas antes − amortizadas − já no app.
+// Cria as parcelas (despesas pendentes) a partir de `firstDue`.
+export function buildDebtInstallments(debt, { fromIndex, count, firstDue, today = todayISO() }) {
+  return Array.from({ length: count }, (_, i) => {
+    const date = addMonthsISO(firstDue, i);
+    return {
+      id: uid(),
+      createdAt: Date.now() + i,
+      type: 'expense',
+      amount: debt.installmentValue,
+      description: debt.name,
+      categoryId: DEBT_CATEGORY_ID,
+      accountId: debt.accountId,
+      cardId: null,
+      toAccountId: null,
+      date,
+      paid: !!debt.payroll && date <= today,
+      tags: [],
+      debtId: debt.id,
+      seriesId: `debt-${debt.id}`,
+      seriesMode: 'installments',
+      seriesIndex: fromIndex + i,
+      seriesCount: debt.installments,
+    };
+  });
+}
+
+export const debtInstallments = (debt, transactions) => transactions
+  .filter((t) => t.debtId === debt.id && !t.debtExtra)
+  .sort((a, b) => a.date.localeCompare(b.date) || (a.seriesIndex || 0) - (b.seriesIndex || 0));
+
+// Estimativa de multa (2%) + juros de mora (1% ao mês, ou a taxa da dívida)
+// das parcelas atrasadas: é a "cura" do chefão.
+export function lateEstimate(installments, monthlyRate, today = todayISO()) {
+  let total = 0;
+  for (const t of installments) {
+    if (t.paid || t.date >= today) continue;
+    const months = Math.max(1, Math.ceil(daysBetween(t.date, today) / 30));
+    const rate = (Number(monthlyRate) || 1) / 100;
+    total += Math.round(t.amount * (0.02 + rate * months));
+  }
+  return total;
+}
+
+export function debtStatus(debt, transactions, today = todayISO()) {
+  const inst = debtInstallments(debt, transactions);
+  const extras = transactions.filter((t) => t.debtId === debt.id && t.debtExtra && t.paid);
+  const pending = inst.filter((t) => !t.paid);
+  const paidInApp = inst.filter((t) => t.paid);
+  const maxHp = debt.installments * debt.installmentValue;
+  const baseHp = pending.reduce((s, t) => s + t.amount, 0);
+  const overdue = pending.filter((t) => t.date < today);
+  const heal = lateEstimate(pending, debt.monthlyRate, today);
+  const hp = baseHp + heal;
+  const paidCount = (debt.paidBefore || 0) + paidInApp.length;
+  // Dia do golpe: quando foi marcado como pago (updatedAt), não o vencimento.
+  const hitDate = (t) => (t.updatedAt > 1 ? isoFromMs(t.updatedAt) : t.date);
+  const lastPaid = [...paidInApp, ...extras].map(hitDate).sort().at(-1) || null;
+  const defeated = pending.length === 0;
+  const phase = bossPhase(defeated ? 0 : hp, maxHp);
+  return {
+    debt,
+    maxHp,
+    hp,
+    baseHp,
+    heal,
+    ratio: maxHp ? Math.min(1, hp / maxHp) : 0,
+    paidCount,
+    amortized: debt.amortizedCount || 0,
+    remainingCount: pending.length,
+    nextDue: pending[0] || null,
+    overdue,
+    extrasTotal: extras.reduce((s, t) => s + t.amount, 0),
+    payoffDate: pending.at(-1)?.date || null,
+    defeated,
+    defeatedAt: defeated ? lastPaid : null,
+    tier: bossTier(maxHp, debt.kind),
+    phase,
+  };
+}
+
+// Faturas vencidas que não foram pagas inteiras viram chefões. Quando a
+// fatura é quitada depois do vencimento, o chefão aparece como derrotado.
+export function cardBosses(cards, transactions, today = todayISO()) {
+  const active = [];
+  const defeated = [];
+  for (const card of cards) {
+    for (const key of invoiceKeys(card, transactions)) {
+      const inv = invoiceInfo(card, transactions, key, today);
+      if (!inv.total || inv.due >= today) continue;
+      const lastPay = inv.payments.map((p) => p.date).sort().at(-1);
+      const boss = {
+        id: `card-${card.id}-${key}`, card, key, inv,
+        name: `Fatura ${card.name} (${monthShort(key)}/${key.slice(2, 4)})`,
+        maxHp: inv.total, hp: inv.remaining,
+        ratio: inv.total ? inv.remaining / inv.total : 0,
+      };
+      boss.phase = bossPhase(boss.hp, boss.maxHp);
+      if (inv.remaining > 0) active.push(boss);
+      else if (lastPay && lastPay > inv.due) defeated.push({ ...boss, defeatedAt: lastPay });
+    }
+  }
+  return { active, defeated };
+}
+
+// Ordem sugerida de ataque: rotativo do cartão primeiro (o mais caro).
+// avalanche = maior juro primeiro; bola de neve = menor vida primeiro.
+export function attackOrder(debtStatuses, method = 'avalanche') {
+  const list = debtStatuses.filter((s) => !s.defeated);
+  if (method === 'snowball') return list.sort((a, b) => a.hp - b.hp);
+  return list.sort((a, b) => (Number(b.debt.monthlyRate) || 0) - (Number(a.debt.monthlyRate) || 0) || a.hp - b.hp);
+}

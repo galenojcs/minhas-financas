@@ -25,6 +25,10 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 - Importar extrato do banco (CSV ou OFX), com revisão, categoria sugerida e aviso de repetidos
 - Exportar lançamentos em CSV (abre no Excel e no Google Planilhas)
 - Categorias personalizáveis
+- Chefões: cada dívida (consignado, empréstimo, financiamento, parcelamento de fatura) é um chefão cuja vida é o
+  que falta pagar; parcelas criadas sozinhas, golpe crítico ao amortizar, cura com atraso, vitória e Salão dos
+  derrotados. Fatura de cartão vencida e não paga inteira vira chefão sozinha
+- Tema automático, claro ou escuro
 - Sincronização entre aparelhos pelo Google Drive (pasta escondida do próprio usuário)
 - Backup: exportar e importar um arquivo `.json`
 

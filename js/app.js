@@ -26,6 +26,7 @@ const state = {
   accounts: [],
   cards: [],
   goals: [],
+  debts: [],
   reminders: { days: 3, notify: false },
   // Sincronização com o Google Drive (configuração só deste aparelho).
   sync: { enabled: false, email: '', lastAt: 0, fileId: null, status: 'off', error: '' },
@@ -80,6 +81,27 @@ async function load({ touchDefaults = false } = {}) {
 
   state.cards = (await db.getAll('cards')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   state.goals = (await db.getAll('goals')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  state.debts = (await db.getAll('debts')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+  // Categoria "Dívidas" (nova): criada uma vez por aparelho.
+  if (!(await db.getSetting('debtCategorySeeded'))) {
+    const base = core.DEFAULT_CATEGORIES.find((c) => c.id === core.DEBT_CATEGORY_ID);
+    if (base && !state.categories.some((c) => c.id === core.DEBT_CATEGORY_ID)) {
+      const cat = { ...base };
+      await db.put('categories', cat, { touch: false });
+      state.categories.push(cat);
+    }
+    await db.setSetting('debtCategorySeeded', true);
+  }
+
+  // Consignado (desconto em folha): parcelas vencidas contam como pagas.
+  const payroll = new Set(state.debts.filter((d) => d.payroll).map((d) => d.id));
+  const today = core.todayISO();
+  const autoPaid = state.transactions.filter((t) => payroll.has(t.debtId) && !t.paid && t.date <= today);
+  if (autoPaid.length) {
+    autoPaid.forEach((t) => { t.paid = true; });
+    await db.putMany('transactions', autoPaid);
+  }
   state.reminders = { days: 3, notify: false, ...(await db.getSetting('reminders', {})) };
   Object.assign(state.sync, {
     enabled: !!GOOGLE_CLIENT_ID && !!(await db.getSetting('syncEnabled')),
@@ -102,7 +124,7 @@ const monthTx = () => core.byMonth(state.transactions, state.month);
 
 // ---- Renderização -------------------------------------------------------
 
-const TITLES = { settings: 'Ajustes', goals: 'Objetivos' };
+const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Chefões' };
 
 function render() {
   const monthNav = !TITLES[state.view];
@@ -111,7 +133,7 @@ function render() {
   $('#next-month').style.visibility = monthNav ? '' : 'hidden';
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.view === state.view));
-  const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, reports: viewReports, goals: viewGoals };
+  const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, reports: viewReports, goals: viewGoals, bosses: viewBosses };
   $('#view').innerHTML = views[state.view]();
   syncReminderQueue();
 }
@@ -230,6 +252,8 @@ function viewHome() {
       ${otherInvoices.map(invoiceItem).join('')}</section>` : ''}
 
     ${state.cards.length ? `<h3 class="section-title">Cartões de crédito · faturas atuais</h3>${state.cards.map(cardTile).join('')}` : ''}
+
+    ${bossesHomeCard()}
 
     ${activeGoals.length ? `<section class="card"><div class="card-head"><h3>🏆 Objetivos</h3>
       <button class="chip" data-go="goals">Ver todos</button></div>
@@ -581,6 +605,7 @@ function viewSettings() {
       ${item('plan-edit', '🎯', 'Planejamento do mês', 'Renda, meta de economia e limites por categoria')}
       ${item('reports', '📊', 'Relatórios', 'Por categoria, por dia, mensal e por tag')}
       ${item('goals', '🏆', 'Objetivos', 'Metas de economia com valor e prazo')}
+      ${item('bosses', '⚔️', 'Chefões (dívidas)', 'Derrote empréstimos, consignados e faturas atrasadas')}
       ${item('reminders', '🔔', 'Lembretes', `Contas que vencem em ${state.reminders.days ? `até ${state.reminders.days} dia(s)` : 'no dia'}${state.reminders.notify ? ' · notificações ligadas' : ''}`)}
     </section>
     <section class="card"><h3>Aparência</h3>
@@ -874,9 +899,12 @@ function openTransactionForm(existing, preset = {}) {
 async function togglePaid(id) {
   const t = state.transactions.find((x) => x.id === id);
   if (!t) return;
+  const debt = t.debtId && state.debts.find((d) => d.id === t.debtId);
+  const before = debt && core.debtStatus(debt, state.transactions);
   t.paid = !t.paid;
   await db.put('transactions', t);
   render();
+  if (debt && t.paid) return afterHit(debt, before, t.amount);
   toast(t.paid ? (t.type === 'income' ? 'Marcado como recebido' : 'Marcado como pago') : 'Marcado como pendente');
 }
 
@@ -1540,6 +1568,364 @@ function openGoalSheet(id) {
   });
 }
 
+// ---- Chefões (dívidas) --------------------------------------------------
+
+const debtStatuses = () => state.debts.map((d) => core.debtStatus(d, state.transactions));
+
+function hpBar(ratio, extraClass = '') {
+  const pct = Math.max(0, Math.min(100, ratio * 100));
+  const level = ratio > 0.66 ? 'high' : ratio > 0.33 ? 'mid' : 'low';
+  return `<div class="hp ${level} ${extraClass}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Vida do chefão">
+    <span style="width:${pct}%"></span></div>`;
+}
+
+function bossRow(s) {
+  const d = s.debt;
+  return `<button class="boss-row" data-boss="${esc(d.id)}">
+    <span class="boss-face" aria-hidden="true">${s.tier.emoji}</span>
+    <span class="info"><strong>${esc(d.name)} <small class="muted">${s.tier.label}</small></strong>
+      ${hpBar(s.ratio)}
+      <span class="small muted">❤️ ${core.formatMoney(s.hp)} · faltam ${s.remainingCount} parcela(s)${s.overdue.length ? ` · <b class="expense">${s.overdue.length} atrasada(s) 🩸</b>` : ''}</span></span>
+    <span class="boss-phase" aria-hidden="true">${s.phase.face}</span>
+  </button>`;
+}
+
+function cardBossRow(b) {
+  return `<button class="boss-row" data-card="${esc(b.card.id)}" data-invoice="${esc(b.key)}">
+    <span class="boss-face" aria-hidden="true">🦂</span>
+    <span class="info"><strong>${esc(b.name)} <small class="muted">Rotativo</small></strong>
+      ${hpBar(b.ratio)}
+      <span class="small muted">❤️ ${core.formatMoney(b.hp)} · venceu ${core.formatDate(b.inv.due)} · <b class="expense">juros altos!</b></span></span>
+    <span class="boss-phase" aria-hidden="true">${b.phase.face}</span>
+  </button>`;
+}
+
+function bossesHomeCard() {
+  const active = debtStatuses().filter((s) => !s.defeated);
+  const cards = core.cardBosses(state.cards, state.transactions).active;
+  if (!active.length && !cards.length) return '';
+  const total = active.reduce((s, x) => s + x.hp, 0) + cards.reduce((s, b) => s + b.hp, 0);
+  return `<section class="card"><div class="card-head"><h3>⚔️ Chefões · ${core.formatMoney(total)}</h3>
+    <button class="chip" data-action="bosses">Arena</button></div>
+    ${cards.map(cardBossRow).join('')}${active.slice(0, 3).map(bossRow).join('')}
+    ${active.length > 3 ? `<p class="muted small" style="margin:6px 0 0">e mais ${active.length - 3} na arena.</p>` : ''}</section>`;
+}
+
+function viewBosses() {
+  const all = debtStatuses();
+  const active = all.filter((s) => !s.defeated);
+  const defeated = all.filter((s) => s.defeated);
+  const cards = core.cardBosses(state.cards, state.transactions);
+  const total = active.reduce((s, x) => s + x.hp, 0) + cards.active.reduce((s, b) => s + b.hp, 0);
+  const maxTotal = active.reduce((s, x) => s + x.maxHp, 0) + cards.active.reduce((s, b) => s + b.maxHp, 0);
+  const monthly = active.reduce((s, x) => s + x.debt.installmentValue, 0);
+  const avalanche = core.attackOrder(active, 'avalanche');
+  const snowball = core.attackOrder(active, 'snowball');
+  const hasRates = active.some((s) => Number(s.debt.monthlyRate) > 0);
+  const fallen = [
+    ...defeated.map((s) => ({ face: s.tier.emoji, name: s.debt.name, date: s.defeatedAt, value: s.maxHp })),
+    ...cards.defeated.map((b) => ({ face: '🦂', name: b.name, date: b.defeatedAt, value: b.maxHp })),
+  ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+  return `
+    <section class="hero boss-hero">
+      <div class="label">Vida total dos chefões</div>
+      <div class="big">${core.formatMoney(total)}</div>
+      ${maxTotal ? hpBar(maxTotal ? total / maxTotal : 0, 'hero-hp') : ''}
+      <div class="split">
+        <div><small>Chefões na arena</small><strong>${active.length + cards.active.length}</strong></div>
+        <div><small>Parcelas por mês</small><strong>${core.formatMoney(monthly)}</strong></div>
+      </div>
+    </section>
+
+    ${cards.active.length ? `<section class="card"><h3>🦂 Fatura no rotativo</h3>
+      ${cards.active.map(cardBossRow).join('')}
+      <p class="small expense" style="margin:8px 0 0">O rotativo do cartão é a dívida mais cara que existe (geralmente mais de 10% ao mês). Derrote este chefão primeiro!</p></section>` : ''}
+
+    ${active.length ? `<section class="card"><h3>Chefões das dívidas</h3>${active.map(bossRow).join('')}</section>`
+      : cards.active.length ? '' : `<section class="card">${emptyState('🛡️', 'Nenhum chefão na arena.<br>Cadastre um empréstimo, consignado ou financiamento para começar a luta.')}</section>`}
+
+    <button class="btn" data-action="new-debt">⚔️ Cadastrar dívida</button>
+
+    ${active.length > 1 ? `<section class="card" style="margin-top:14px"><h3>🧭 Qual chefão atacar primeiro?</h3>
+      <p class="small"><strong>Avalanche</strong> (economiza mais juros): ${hasRates ? avalanche.map((s) => esc(s.debt.name)).join(' → ') : '<span class="muted">informe os juros ao mês de cada dívida para ver esta ordem.</span>'}</p>
+      <p class="small"><strong>Bola de neve</strong> (vitórias mais rápidas): ${snowball.map((s) => esc(s.debt.name)).join(' → ')}</p>
+      <p class="muted small" style="margin:0">Pague as parcelas de todos em dia e use o dinheiro extra para golpes críticos no primeiro da lista.</p></section>` : ''}
+
+    ${fallen.length ? `<h3 class="section-title" style="margin-top:22px">🏆 Salão dos derrotados</h3>
+      <section class="card">${fallen.map((f) => `<div class="limit-row"><label>💀 ${f.face} ${esc(f.name)}</label>
+        <span class="small muted">${f.date ? core.formatDate(f.date) : ''} · ${core.formatMoney(f.value)}</span></div>`).join('')}</section>` : ''}`;
+}
+
+function openDebtForm(existing) {
+  const today = core.todayISO();
+  const debt = existing ? { ...existing } : {
+    name: '', kind: 'emprestimo', installmentValue: 0, installments: 12, paidBefore: 0,
+    firstDue: today, accountId: state.accounts[0].id, monthlyRate: '', payroll: false,
+  };
+  const inst = existing ? core.debtInstallments(existing, state.transactions) : [];
+  const kindOpts = Object.entries(core.DEBT_KINDS).map(([k, v]) =>
+    `<option value="${k}" ${debt.kind === k ? 'selected' : ''}>${v.icon} ${v.label}</option>`).join('');
+  openSheet(existing ? 'Editar dívida' : 'Novo chefão', `
+    <form id="debt-form" novalidate>
+      <div class="field"><label for="b-name">Nome</label>
+        <input id="b-name" type="text" maxlength="40" placeholder="Ex.: Consignado Banco X, Financiamento do carro" value="${esc(debt.name)}"></div>
+      <div class="field"><label for="b-kind">Tipo</label><select id="b-kind">${kindOpts}</select></div>
+      <div class="row2">
+        <div class="field"><label for="b-value">Valor da parcela (R$)</label>
+          <input id="b-value" inputmode="decimal" placeholder="0,00" value="${debt.installmentValue ? centsToInput(debt.installmentValue) : ''}"></div>
+        <div class="field"><label for="b-count">Total de parcelas</label>
+          <input id="b-count" type="number" min="1" max="600" inputmode="numeric" value="${debt.installments}"></div>
+      </div>
+      ${existing ? '' : `<div class="row2">
+        <div class="field"><label for="b-paid">Já paguei (parcelas)</label>
+          <input id="b-paid" type="number" min="0" max="599" inputmode="numeric" value="${debt.paidBefore}"></div>
+        <div class="field"><label for="b-first">Vencimento da próxima</label>
+          <input id="b-first" type="date" value="${esc(debt.firstDue)}"></div>
+      </div>`}
+      <div class="row2">
+        <div class="field"><label for="b-account">Paga pela conta</label>
+          <select id="b-account">${accountOptions(debt.accountId)}</select></div>
+        <div class="field"><label for="b-rate">Juros ao mês (%) <span class="muted small">opcional</span></label>
+          <input id="b-rate" inputmode="decimal" placeholder="Ex.: 1,8" value="${debt.monthlyRate ? String(debt.monthlyRate).replace('.', ',') : ''}"></div>
+      </div>
+      <div class="field"><label class="switch"><input type="checkbox" id="b-payroll" ${debt.payroll ? 'checked' : ''}>
+        <span>Desconto em folha (a parcela é paga sozinha no vencimento)</span></label></div>
+      <div class="plan-result" id="b-preview"></div>
+      <div class="errors" id="b-errors"></div>
+      <button class="btn" type="submit">${existing ? 'Salvar' : '⚔️ Começar a luta'}</button>
+      ${existing ? '<button class="btn danger" type="button" id="b-delete">Excluir dívida</button>' : ''}
+      <button class="btn secondary" type="button" data-close>Cancelar</button>
+    </form>`);
+  const form = $('#debt-form');
+  if (!existing) setTimeout(() => $('#b-name').focus(), 60);
+
+  const read = () => ({
+    name: $('#b-name').value.trim(),
+    kind: $('#b-kind').value,
+    installmentValue: core.parseAmount($('#b-value').value),
+    installments: parseInt($('#b-count').value, 10) || 0,
+    paidBefore: existing ? debt.paidBefore || 0 : Math.max(0, parseInt($('#b-paid').value, 10) || 0),
+    firstDue: existing ? debt.firstDue : $('#b-first').value,
+    accountId: $('#b-account').value,
+    monthlyRate: parseFloat(String($('#b-rate').value).replace(',', '.')) || '',
+    payroll: $('#b-payroll').checked,
+  });
+
+  const preview = () => {
+    const v = read();
+    const box = $('#b-preview');
+    if (!Number.isFinite(v.installmentValue) || v.installmentValue <= 0 || v.installments <= 0) { box.innerHTML = ''; return; }
+    const paidInApp = inst.filter((t) => t.paid).length;
+    const left = Math.max(0, v.installments - v.paidBefore - (debt.amortizedCount || 0) - paidInApp);
+    const max = v.installments * v.installmentValue;
+    const tier = core.bossTier(max, v.kind);
+    const first = existing ? (inst.find((t) => !t.paid)?.date || today) : v.firstDue;
+    const end = left && first ? core.addMonthsISO(first, left - 1) : null;
+    box.innerHTML = `<small>${tier.emoji} ${tier.label} · vida</small><strong>${core.formatMoney(left * v.installmentValue)}</strong>
+      <small>de ${core.formatMoney(max)} · faltam ${left} parcela(s)${end ? ` · derrota prevista em ${esc(core.monthLabel(core.monthKey(end)).toLowerCase())}` : ''}</small>`;
+  };
+  preview();
+  form.addEventListener('input', preview);
+  form.addEventListener('change', (e) => {
+    if (e.target.id === 'b-kind' && !existing && e.target.value === 'consignado') $('#b-payroll').checked = true;
+    preview();
+  });
+
+  $('#b-delete')?.addEventListener('click', async () => {
+    const pending = inst.filter((t) => !t.paid);
+    if (!confirm(`Excluir "${existing.name}"? As ${pending.length} parcela(s) pendente(s) também serão excluídas. As já pagas continuam nos lançamentos.`)) return;
+    await db.removeMany('transactions', pending.map((t) => t.id));
+    await db.remove('debts', existing.id);
+    state.transactions = state.transactions.filter((t) => !pending.includes(t));
+    state.debts = state.debts.filter((d) => d.id !== existing.id);
+    closeSheet(); render(); toast('Dívida excluída');
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = read();
+    const err = (m) => { $('#b-errors').textContent = m; };
+    if (!v.name) return err('Dê um nome para a dívida.');
+    if (!Number.isFinite(v.installmentValue) || v.installmentValue <= 0) return err('Informe o valor da parcela.');
+    if (v.installments < 1) return err('Informe o total de parcelas.');
+    if (v.paidBefore >= v.installments && !existing) return err('Já pagou todas? Então esse chefão já foi derrotado! 🏆');
+    if (!existing && !/^\d{4}-\d{2}-\d{2}$/.test(v.firstDue)) return err('Informe o vencimento da próxima parcela.');
+    if (!v.accountId) return err('Escolha a conta.');
+
+    const record = {
+      ...debt, ...v,
+      id: existing?.id || `debt-${core.uid()}`,
+      createdAt: existing?.createdAt || Date.now(),
+      icon: core.DEBT_KINDS[v.kind].icon,
+      amortizedCount: debt.amortizedCount || 0,
+    };
+    const paidInApp = inst.filter((t) => t.paid);
+    const oldPending = inst.filter((t) => !t.paid);
+    const left = Math.max(0, record.installments - record.paidBefore - record.amortizedCount - paidInApp.length);
+    // Recria as parcelas pendentes com os dados novos (as pagas ficam como estão).
+    const firstDue = oldPending[0]?.date || (paidInApp.length ? core.addMonthsISO(paidInApp.at(-1).date, 1) : record.firstDue);
+    const fresh = core.buildDebtInstallments(record, {
+      fromIndex: record.paidBefore + paidInApp.length + 1, count: left, firstDue,
+    });
+    if (oldPending.length) await db.removeMany('transactions', oldPending.map((t) => t.id));
+    await db.put('debts', record);
+    if (fresh.length) await db.putMany('transactions', fresh);
+    state.transactions = state.transactions.filter((t) => !oldPending.includes(t)).concat(fresh);
+    state.debts = state.debts.filter((d) => d.id !== record.id).concat(record);
+    if (existing) { render(); openBossSheet(record.id); toast('Dívida atualizada'); return; }
+    state.view = 'bosses';
+    closeSheet(); render(); window.scrollTo(0, 0);
+    const s = core.debtStatus(record, state.transactions);
+    toast(`${s.tier.emoji} ${s.tier.label} apareceu: ${record.name}!`);
+  });
+}
+
+function openBossSheet(id) {
+  const debt = state.debts.find((d) => d.id === id);
+  if (!debt) return;
+  const s = core.debtStatus(debt, state.transactions);
+  const next = s.nextDue;
+  const upcoming = core.debtInstallments(debt, state.transactions).filter((t) => !t.paid).slice(0, 4);
+  openSheet(`${s.tier.emoji} ${debt.name}`, `<div id="boss-sheet" class="boss-sheet">
+    <div class="boss-stage">
+      <div class="boss-big" id="boss-big" aria-hidden="true">${s.defeated ? '💀' : s.tier.emoji}<span class="boss-mood">${s.phase.face}</span></div>
+      <p class="boss-taunt">“${esc(core.bossTaunt(debt.id, s.phase))}”</p>
+      <div class="small muted">${s.tier.label} · ${esc(core.DEBT_KINDS[debt.kind]?.label || '')}</div>
+    </div>
+    ${hpBar(s.ratio, 'big-hp')}
+    <div class="row-between small"><span>❤️ <strong>${core.formatMoney(s.hp)}</strong> de ${core.formatMoney(s.maxHp)}</span><span>${Math.round(s.ratio * 100)}%</span></div>
+    ${s.heal ? `<p class="small expense">🩸 O chefão está se curando: ${s.overdue.length} parcela(s) atrasada(s) somam cerca de ${core.formatMoney(s.heal)} de multa e juros.</p>` : ''}
+    <div class="invoice-total" style="margin-top:12px">
+      <div><small>Parcelas pagas</small><strong>${s.paidCount} de ${debt.installments}</strong></div>
+      <div><small>Faltam</small><strong>${s.remainingCount}</strong></div>
+      <div><small>Derrota prevista</small><strong>${s.payoffDate ? `${core.monthShort(core.monthKey(s.payoffDate))}/${s.payoffDate.slice(2, 4)}` : '—'}</strong></div>
+    </div>
+    ${s.defeated ? '<p class="income"><strong>🏆 Chefão derrotado!</strong></p>' : `
+    ${next && !debt.payroll ? `<button class="btn" type="button" id="boss-attack">⚔️ Atacar: pagar parcela ${next.seriesIndex}/${next.seriesCount} (${core.formatMoney(next.amount)})</button>` : ''}
+    ${debt.payroll ? '<p class="small muted">Desconto em folha: cada parcela é um golpe automático no vencimento.</p>' : ''}
+    <button class="btn secondary" type="button" id="boss-crit">💥 Golpe crítico (amortizar)</button>`}
+    ${upcoming.length ? `<h3 class="small muted" style="margin-top:16px">Próximas parcelas</h3>
+      <div class="tx-list" style="box-shadow:none;border:1px solid var(--line)">${upcoming.map(txRow).join('')}</div>` : ''}
+    <button class="btn secondary" type="button" id="boss-edit" style="margin-top:16px">Editar dívida</button>
+    <button class="btn secondary" type="button" data-close>Fechar</button>
+  </div>`);
+
+  $('#boss-sheet').addEventListener('click', async (e) => {
+    if (e.target.id === 'boss-attack' && next) {
+      next.paid = true;
+      await db.put('transactions', next);
+      return afterHit(debt, s, next.amount, { reopen: true });
+    }
+    if (e.target.id === 'boss-crit') return openCriticalHit(debt);
+    if (e.target.id === 'boss-edit') return openDebtForm(debt);
+    const toggle = e.target.closest('[data-toggle]');
+    if (toggle) { await togglePaid(toggle.dataset.toggle); if (!$('#sheet').hidden && $('#boss-sheet')) openBossSheet(id); return; }
+    const edit = e.target.closest('[data-edit]');
+    if (edit) openTransactionForm(state.transactions.find((t) => t.id === edit.dataset.edit));
+  });
+}
+
+// Depois de um golpe: animação, dano e (se zerou) a vitória.
+function afterHit(debt, before, damage, { critical = false, reopen = false } = {}) {
+  const after = core.debtStatus(debt, state.transactions);
+  render();
+  if (after.defeated && !before?.defeated) return showVictory(debt, after);
+  if (reopen || $('#boss-sheet')) openBossSheet(debt.id);
+  const big = $('#boss-big');
+  if (big) {
+    big.classList.remove('hit', 'crit');
+    void big.offsetWidth;
+    big.classList.add(critical ? 'crit' : 'hit');
+    const dmg = document.createElement('span');
+    dmg.className = `dmg ${critical ? 'crit' : ''}`;
+    dmg.textContent = `−${core.formatMoney(damage)}`;
+    big.appendChild(dmg);
+  }
+  const phaseChanged = before && before.phase.key !== after.phase.key;
+  toast(`${critical ? '💥 Golpe crítico!' : '⚔️ Golpe!'} −${core.formatMoney(damage)}${phaseChanged ? ` · ${after.phase.face} o chefão está enfraquecendo!` : ''}`);
+}
+
+function showVictory(debt, s) {
+  const started = core.debtInstallments(debt, state.transactions)[0]?.date || core.todayISO();
+  const months = Math.max(1, Math.round(core.daysBetween(started, s.defeatedAt || core.todayISO()) / 30));
+  openSheet('🏆 Vitória!', `<div class="victory">
+    <div class="victory-face" aria-hidden="true">💀${s.tier.emoji}</div>
+    <h3>Você derrotou ${esc(debt.name)}!</h3>
+    <p class="muted">${s.tier.label} vencido em ${months} ${months === 1 ? 'mês' : 'meses'} de luta no app.</p>
+    <div class="invoice-total">
+      <div><small>Vida total</small><strong>${core.formatMoney(s.maxHp)}</strong></div>
+      <div><small>Parcelas</small><strong>${debt.installments}</strong></div>
+      <div><small>Golpes críticos</small><strong>${core.formatMoney(s.extrasTotal)}</strong></div>
+    </div>
+    <p class="small">Agora esse dinheiro da parcela (${core.formatMoney(debt.installmentValue)}/mês) está livre. Que tal usar no próximo chefão ou guardar num objetivo?</p>
+    <button class="btn" type="button" data-close>Ver o Salão dos derrotados</button></div>`);
+  state.view = 'bosses';
+  render();
+}
+
+// Golpe crítico: pagou a mais e o banco tirou as últimas parcelas.
+function openCriticalHit(debt) {
+  const s = core.debtStatus(debt, state.transactions);
+  const pending = core.debtInstallments(debt, state.transactions).filter((t) => !t.paid);
+  openSheet(`💥 Golpe crítico · ${debt.name}`, `
+    <form id="crit-form" novalidate>
+      <p class="muted small" style="margin-top:-8px">Amortizar é pagar parcelas futuras antes da hora. O banco desconta os juros, então você paga menos do que elas valem: o dano é maior que o valor pago!</p>
+      <div class="row2">
+        <div class="field"><label for="c-amount">Valor que você pagou (R$)</label>
+          <input id="c-amount" class="amount-input" inputmode="decimal" placeholder="0,00"></div>
+        <div class="field"><label for="c-count">Parcelas quitadas</label>
+          <input id="c-count" type="number" min="1" max="${pending.length}" inputmode="numeric" value="1"></div>
+      </div>
+      <p class="muted small" style="margin-top:-6px">Confira no comprovante do banco quantas parcelas foram quitadas. Saem as últimas da lista (o prazo diminui).</p>
+      <div class="row2">
+        <div class="field"><label for="c-account">Pago com a conta</label><select id="c-account">${accountOptions(debt.accountId)}</select></div>
+        <div class="field"><label for="c-date">Data</label><input id="c-date" type="date" value="${core.todayISO()}"></div>
+      </div>
+      <div class="plan-result" id="c-preview"></div>
+      <div class="errors" id="c-errors"></div>
+      <button class="btn" type="submit">💥 Desferir golpe</button>
+      <button class="btn secondary" type="button" id="c-back">Voltar</button>
+    </form>`);
+  const preview = () => {
+    const paid = core.parseAmount($('#c-amount').value);
+    const n = Math.min(pending.length, Math.max(0, parseInt($('#c-count').value, 10) || 0));
+    const removed = pending.slice(pending.length - n).reduce((t, x) => t + x.amount, 0);
+    $('#c-preview').innerHTML = n ? `<small>Dano no chefão</small><strong class="expense">−${core.formatMoney(removed)}</strong>
+      <small>${Number.isFinite(paid) && paid > 0 && removed > paid ? `você economiza ${core.formatMoney(removed - paid)} de juros · ` : ''}derrota ${n} ${n === 1 ? 'mês' : 'meses'} antes</small>` : '';
+  };
+  $('#c-amount').addEventListener('input', () => {
+    const paid = core.parseAmount($('#c-amount').value);
+    if (Number.isFinite(paid) && paid > 0) $('#c-count').value = Math.max(1, Math.min(pending.length, Math.floor(paid / debt.installmentValue) || 1));
+    preview();
+  });
+  $('#c-count').addEventListener('input', preview);
+  $('#c-back').addEventListener('click', () => openBossSheet(debt.id));
+  $('#crit-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const paid = core.parseAmount($('#c-amount').value);
+    const n = parseInt($('#c-count').value, 10) || 0;
+    if (!Number.isFinite(paid) || paid <= 0) { $('#c-errors').textContent = 'Informe quanto você pagou.'; return; }
+    if (n < 1 || n > pending.length) { $('#c-errors').textContent = `Escolha entre 1 e ${pending.length} parcela(s).`; return; }
+    const removedList = pending.slice(pending.length - n);
+    const damage = removedList.reduce((t, x) => t + x.amount, 0);
+    const extra = {
+      id: core.uid(), createdAt: Date.now(), type: 'expense', amount: paid,
+      description: `Amortização ${debt.name}`, categoryId: core.DEBT_CATEGORY_ID,
+      accountId: $('#c-account').value, cardId: null, toAccountId: null,
+      date: $('#c-date').value || core.todayISO(), paid: true, tags: [],
+      debtId: debt.id, debtExtra: true,
+    };
+    const updated = { ...debt, amortizedCount: (debt.amortizedCount || 0) + n };
+    await db.removeMany('transactions', removedList.map((t) => t.id));
+    await db.put('transactions', extra);
+    await db.put('debts', updated);
+    state.transactions = state.transactions.filter((t) => !removedList.includes(t)).concat(extra);
+    state.debts = state.debts.map((d) => (d.id === debt.id ? updated : d));
+    afterHit(updated, s, damage, { critical: true, reopen: true });
+  });
+}
+
 // ---- Arquivos (compartilhar ou baixar) ----------------------------------
 
 // No celular, abre o menu de compartilhar (salvar no Drive, enviar etc.);
@@ -1855,6 +2241,8 @@ function bind() {
       if (go.dataset.go === 'list') state.listMode = go.dataset.modeGo || 'list';
       render(); window.scrollTo(0, 0); return;
     }
+    const boss = e.target.closest('[data-boss]');
+    if (boss) return openBossSheet(boss.dataset.boss);
     const goal = e.target.closest('[data-goal]');
     if (goal) return openGoalSheet(goal.dataset.goal);
     const lm = e.target.closest('[data-list-mode]');
@@ -1896,6 +2284,8 @@ function bind() {
         return;
       case 'categories': return openCategories();
       case 'goals': state.view = 'goals'; render(); window.scrollTo(0, 0); return;
+      case 'bosses': state.view = 'bosses'; render(); window.scrollTo(0, 0); return;
+      case 'new-debt': return openDebtForm();
       case 'new-goal': return openGoalForm();
       case 'reminders': return openReminders();
       case 'export-csv': return openExportCSV();
@@ -2106,7 +2496,9 @@ async function disconnectSync({ deleteRemote = false } = {}) {
       return;
     }
   }
-  if (token) sync.revokeToken(token);
+  // Cancelar a autorização no Google desconectaria todos os aparelhos:
+  // só faz isso quando a cópia do Drive também é apagada.
+  if (token && deleteRemote) sync.revokeToken(token);
   forgetToken();
   Object.assign(state.sync, { enabled: false, email: '', fileId: null, lastAt: 0, status: 'off', error: '' });
   for (const key of ['syncEnabled', 'syncEmail', 'syncFileId', 'syncLastAt']) await db.setSetting(key, null);
