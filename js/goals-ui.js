@@ -1,8 +1,8 @@
 // Tela e formulários dos objetivos.
-import * as db from './db.js?v=20';
-import * as core from './core.js?v=20';
-import { $, centsToInput, closeSheet, emptyState, esc, openSheet, state, toast } from './ui.js?v=20';
-import { render } from './views.js?v=20';
+import * as db from './db.js?v=22';
+import * as core from './core.js?v=22';
+import { $, centsToInput, closeSheet, emptyState, esc, openSheet, state, toast } from './ui.js?v=22';
+import { render } from './views.js?v=22';
 
 export function goalSubtitle(g, p) {
   if (p.status === 'done') return '🎉 Objetivo alcançado!';
@@ -202,7 +202,10 @@ export function openGoalSheet(id) {
     const del = e.target.closest('[data-del-dep]');
     if (del) {
       if (!confirm('Remover este valor do histórico?')) return;
-      await saveGoal({ ...goal, deposits: goal.deposits.filter((d) => d.id !== del.dataset.delDep) });
+      // Guarda a remoção para a sincronização não trazer o depósito de volta.
+      const gone = goal.deposits.find((d) => d.id === del.dataset.delDep);
+      const removedDeposits = gone ? [...new Set([...(goal.removedDeposits || []), gone.id])] : goal.removedDeposits;
+      await saveGoal({ ...goal, deposits: goal.deposits.filter((d) => d.id !== del.dataset.delDep), ...(removedDeposits ? { removedDeposits } : {}) });
       render(); openGoalSheet(id);
       return;
     }

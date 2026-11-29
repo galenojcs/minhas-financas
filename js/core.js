@@ -412,6 +412,10 @@ export function invoiceDates(card, key) {
 
 export const isCardPurchase = (t) => t.type === 'expense' && !!t.cardId;
 
+// Lançamentos que não passam por conta nenhuma: compra no cartão e a
+// quitação de uma fatura parcelada (quem paga são as parcelas do chefão).
+export const withoutAccount = (t) => isCardPurchase(t) || (t.type === 'invoice' && !!t.financed);
+
 // Todas as faturas de um cartão, numa passada só, em ordem. O que for pago a
 // mais numa fatura vira crédito e abate das seguintes, como no banco.
 //   paid: pagamentos desta fatura · credit: crédito usado de faturas anteriores

@@ -392,6 +392,56 @@ test('fatura parcelada: quita a fatura e só os juros contam como gasto', () => 
   eq(core.summarize(all).expense, 100000 + 10 * 3000, 'compras + só os juros');
   eq(core.currentBalance([{ id: 'a', initialBalance: 0 }], all), 0, 'quitação não mexe na conta');
   eq(core.debtStatus(debt, all, '2026-03-25').remainingCount, 10, 'a quitação não é parcela');
+  ok(core.withoutAccount(financed) && core.withoutAccount(buy), 'ao abrir o app, não ganha conta');
+  ok(!core.withoutAccount(inst[0]), 'parcela sai da conta');
+});
+
+// ---- Integridade dos dados (análise da frente 2) ------------------------
+
+test('junção: depósitos no mesmo objetivo em dois aparelhos somam', () => {
+  const goal = { id: 'g', name: 'Viagem', target: 100000, deposits: [{ id: 'd0', amount: 1000, date: '2026-11-01' }], updatedAt: 100 };
+  const phone = { stores: { goals: [{ ...goal, deposits: [...goal.deposits, { id: 'dA', amount: 5000, date: '2026-11-28' }], updatedAt: 200 }] }, deleted: [] };
+  const pc = { stores: { goals: [{ ...goal, name: 'Viagem 2027', deposits: [...goal.deposits, { id: 'dB', amount: 7000, date: '2026-11-28' }], updatedAt: 201 }] }, deleted: [] };
+  const { merged } = mergeSnapshots(phone, pc, 1000);
+  const g = merged.stores.goals[0];
+  eq([g.name, g.deposits.map((d) => d.id)], ['Viagem 2027', ['d0', 'dA', 'dB']], 'fica o nome mais novo e os 3 depósitos');
+  const again = mergeSnapshots({ stores: { goals: [g] }, deleted: [] }, pc, 1000);
+  eq(again.merged.stores.goals[0].deposits.length, 3, 'juntar de novo não duplica');
+  const removedOnPc = { stores: { goals: [{ ...g, deposits: g.deposits.filter((d) => d.id !== 'd0'), removedDeposits: ['d0'], updatedAt: 300 }] }, deleted: [] };
+  eq(mergeSnapshots(phone, removedOnPc, 1000).merged.stores.goals[0].deposits.map((d) => d.id), ['dA', 'dB'], 'depósito removido não volta');
+});
+
+test('extrato CSV com linhas antes do cabeçalho e linhas de saldo', () => {
+  const items = statement.parseCSV('Extrato Conta Corrente\nAgência 1234 Conta 56789-0\n\nData;Histórico;Valor\n31/10/2026;Saldo Anterior;1.500,00\n01/11/2026;PADARIA;-12,50\n02/11/2026;PIX RECEBIDO;100,00\n02/11/2026;S A L D O;1.587,50\n');
+  eq(items.map((i) => [i.date, i.description, i.amount]), [['2026-11-01', 'PADARIA', -1250], ['2026-11-02', 'PIX RECEBIDO', 10000]]);
+  eq(items.skipped, 0);
+});
+
+test('extrato CSV com valor sem sinal e coluna D/C', () => {
+  const items = statement.parseCSV('Data;Descrição;Valor;D/C\n01/11/2026;PADARIA;12,50;D\n02/11/2026;SALARIO;3.000,00;C\n');
+  eq(items.map((i) => i.amount), [-1250, 300000]);
+  const tipo = statement.parseCSV('Data;Descrição;Valor;Tipo\n01/11/2026;PADARIA;12,50;Débito\n');
+  eq(tipo.map((i) => i.amount), [-1250], 'coluna "Tipo" com Débito');
+});
+
+test('extrato CSV com data americana e linhas que não deu para ler', () => {
+  const us = statement.parseCSV('Date,Description,Amount\n11/25/2026,COFFEE,-5.00\n11/05/2026,LUNCH,-20.00\n');
+  eq(us.map((i) => i.date), ['2026-11-25', '2026-11-05'], 'mês/dia quando algum dia passa de 12');
+  const bad = statement.parseCSV('Data;Descrição;Valor\n01/11/2026;PADARIA;-12,50\n31/02/2026;ERRO;-1,00\n05/11/2026;SEM VALOR;abc\n');
+  eq([bad.length, bad.skipped], [1, 2], 'conta as linhas descartadas');
+});
+
+test('extrato OFX: o ponto é sempre o decimal', () => {
+  const amt = (v) => statement.parseOFX(`<OFX><STMTTRN><DTPOSTED>20261101<TRNAMT>${v}<MEMO>x</STMTTRN>`)[0]?.amount;
+  eq(['-50.00', '-50.000', '-1234.5', '-1,234.56', '-50,00', '1000', '+12.3'].map(amt), [-5000, -5000, -123450, -123456, -5000, 100000, 1230]);
+});
+
+test('repetido só na mesma conta ou cartão', () => {
+  const have = [tx({ date: '2026-11-01', amount: 1250, description: 'Padaria', accountId: 'a' })];
+  const item = { date: '2026-11-01', amount: -1250, description: 'PADARIA' };
+  ok(statement.isDuplicate(item, have, 'a'), 'mesma conta');
+  ok(!statement.isDuplicate(item, have, 'b'), 'outra conta');
+  ok(!statement.isDuplicate(item, have, 'card:c'), 'cartão');
 });
 
 // ---- Resultado ----------------------------------------------------------

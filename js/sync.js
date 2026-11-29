@@ -1,13 +1,31 @@
 // Sincronização com o Google Drive do próprio usuário.
 // Os dados ficam num arquivo da pasta escondida "appDataFolder": só este
 // app enxerga, e o arquivo não aparece entre os arquivos do Drive.
-import { SYNC_STORES, keyOf } from './db.js?v=20';
+import { SYNC_STORES, keyOf } from './db.js?v=22';
 
 const FILE_NAME = 'financas-sync.json';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
 const TOMBSTONE_DAYS = 365;
 
 // ---- Juntar os dados (função pura) --------------------------------------
+
+// Objetivo alterado nos dois aparelhos: fica a versão mais nova, mas os
+// depósitos dos dois lados são somados (guardar R$ 50 no celular e R$ 70 no
+// PC não pode perder nenhum). Depósito removido fica em `removedDeposits`
+// para não voltar.
+const depositKey = (d) => d.id || `${d.date}|${d.amount}`;
+export function mergeGoal(newer, older) {
+  const removed = new Set([...(newer.removedDeposits || []), ...(older.removedDeposits || [])]);
+  const byKey = new Map();
+  for (const d of [...(older.deposits || []), ...(newer.deposits || [])]) byKey.set(depositKey(d), d);
+  const deposits = [...byKey.entries()]
+    .filter(([key]) => !removed.has(key))
+    .sort(([ka, a], [kb, b]) => String(a.date).localeCompare(String(b.date)) || ka.localeCompare(kb))
+    .map(([, d]) => d);
+  const out = { ...newer, deposits };
+  if (removed.size) out.removedDeposits = [...removed].sort();
+  return out;
+}
 
 // Junta a foto deste aparelho com a do Drive. Para cada registro, fica a
 // versão alterada por último; empate = a do Drive. Uma exclusão vence se
@@ -27,7 +45,9 @@ export function mergeSnapshots(local, remote, now = Date.now()) {
     for (const row of local.stores?.[name] || []) {
       const key = keyOf(name, row);
       const other = map.get(key);
-      if (!other || (row.updatedAt || 0) > (other.updatedAt || 0)) map.set(key, row);
+      const localWins = !other || (row.updatedAt || 0) > (other.updatedAt || 0);
+      if (name === 'goals' && other) map.set(key, localWins ? mergeGoal(row, other) : mergeGoal(other, row));
+      else if (localWins) map.set(key, row);
     }
     stores[name] = [...map.entries()]
       .filter(([key, row]) => {

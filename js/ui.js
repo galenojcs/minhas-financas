@@ -1,6 +1,6 @@
 // Estado do app e peças de interface usadas por todas as telas
 // (painel inferior, aviso rápido, formatação).
-import * as core from './core.js?v=20';
+import * as core from './core.js?v=22';
 
 export const $ = (sel) => document.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,6 +27,7 @@ export const state = {
   reminders: { days: 3, notify: false },
   persisted: null, // o navegador prometeu não apagar os dados sozinho?
   backupAt: 0, // último backup exportado neste aparelho
+  undo: null, // cópia para desfazer a última importação de backup ou "apagar tudo"
   // Sincronização com o Google Drive (configuração só deste aparelho).
   sync: { enabled: false, email: '', lastAt: 0, fileId: null, status: 'off', error: '' },
 };

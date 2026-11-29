@@ -1,12 +1,12 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=20';
-import { donut, bars, line } from './charts.js?v=20';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=20';
-import { syncReminderQueue } from './files.js?v=20';
-import { goalMini, viewGoals } from './goals-ui.js?v=20';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=20';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=20';
+import * as core from './core.js?v=22';
+import { donut, bars, line } from './charts.js?v=22';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=22';
+import { syncReminderQueue } from './files.js?v=22';
+import { goalMini, viewGoals } from './goals-ui.js?v=22';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=22';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=22';
 
 export const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena' };
 
@@ -546,6 +546,7 @@ export function viewSettings() {
     <section class="card"><h3>Backup</h3>
       ${item('export', '💾', 'Exportar backup', `Salva um arquivo com todos os seus dados · último: ${state.backupAt ? formatDateTime(state.backupAt) : 'nunca'}`)}
       ${item('import', '📂', 'Importar backup', 'Substitui os dados atuais pelos do arquivo')}
+      ${state.undo ? item('undo-restore', '↩️', `Desfazer: ${esc(state.undo.reason)}`, `Volta os dados como estavam em ${formatDateTime(state.undo.at)}`) : ''}
       <input type="file" id="import-file" accept="application/json,.json" hidden>
       <p class="muted small storage-note">${state.persisted === true
         ? '🔒 Este navegador guarda os dados de forma permanente: não apaga sozinho.'

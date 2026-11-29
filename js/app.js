@@ -1,14 +1,14 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
-import * as db from './db.js?v=20';
-import * as core from './core.js?v=20';
-import { GOOGLE_CLIENT_ID } from './config.js?v=20';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=20';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=20';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=20';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=20';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=20';
-import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=20';
-import { listResultsHtml, openListFilters, render } from './views.js?v=20';
+import * as db from './db.js?v=22';
+import * as core from './core.js?v=22';
+import { GOOGLE_CLIENT_ID } from './config.js?v=22';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=22';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=22';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=22';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=22';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=22';
+import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=22';
+import { listResultsHtml, openListFilters, render } from './views.js?v=22';
 
 // ---- Carregar dados -----------------------------------------------------
 
@@ -37,8 +37,7 @@ export async function load({ touchDefaults = false } = {}) {
   const fixed = [];
   for (const t of state.transactions) {
     let changed = false;
-    const onCard = core.isCardPurchase(t);
-    if (!onCard && (!t.accountId || !validIds.has(t.accountId))) { t.accountId = state.accounts[0].id; changed = true; }
+    if (!core.withoutAccount(t) && (!t.accountId || !validIds.has(t.accountId))) { t.accountId = state.accounts[0].id; changed = true; }
     if (typeof t.paid !== 'boolean') { t.paid = true; changed = true; }
     if (changed) fixed.push(t);
   }
@@ -83,6 +82,7 @@ export async function load({ touchDefaults = false } = {}) {
   }
   state.reminders = { days: 3, notify: false, ...(await db.getSetting('reminders', {})) };
   state.backupAt = await db.getSetting('backupAt', 0);
+  state.undo = await db.getSetting('localUndoInfo', null);
   Object.assign(state.sync, {
     enabled: !!GOOGLE_CLIENT_ID && !!(await db.getSetting('syncEnabled')),
     email: await db.getSetting('syncEmail', ''),
@@ -184,10 +184,19 @@ export function bind() {
       case 'export': return exportBackup();
       case 'import': return $('#import-file').click();
       case 'reset':
-        if (!confirm(`Apagar TODOS os lançamentos, contas, cartões, categorias, planejamentos e objetivos deste aparelho?${state.sync.enabled ? ' Com a sincronização ligada, eles também serão apagados do Google Drive e dos outros aparelhos.' : ''} Não dá para desfazer. Dica: exporte um backup antes.`)) return;
+        if (!confirm(`Apagar TODOS os lançamentos, contas, cartões, categorias, planejamentos e objetivos deste aparelho?${state.sync.enabled ? ' Com a sincronização ligada, eles também serão apagados do Google Drive e dos outros aparelhos.' : ''} Uma cópia fica guardada neste aparelho para você poder desfazer.`)) return;
+        await db.saveUndoCopy('apagar todos os dados');
         await db.wipeAll();
-        await load({ touchDefaults: true }); render(); toast('Dados apagados');
+        await load({ touchDefaults: true }); render(); toast('Dados apagados · dá para desfazer em Ajustes');
         return;
+      case 'undo-restore': {
+        const info = state.undo;
+        if (!info) return;
+        if (!confirm(`Voltar os dados como estavam antes de ${info.reason} (${new Date(info.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })})? O que foi feito depois disso será substituído.`)) return;
+        await db.restoreUndoCopy();
+        await load(); render(); toast('Dados de antes restaurados');
+        return;
+      }
       case 'sync': return openSyncSheet();
       case 'sync-now': return runSync({ interactive: true });
       case 'backup-snooze':

@@ -15,6 +15,8 @@ export const SYNC_STORES = ['transactions', 'categories', 'accounts', 'cards', '
 const KEY_PATH = { plans: 'month', settings: 'key', budgets: 'categoryId', deleted: 'key' };
 export const keyOf = (name, row) => row[KEY_PATH[name] || 'id'];
 const isSynced = (name) => SYNC_STORES.includes(name);
+// Configurações só deste aparelho: não vão no backup nem são trocadas por ele.
+const deviceOnly = (key) => /^(sync|local)/.test(String(key));
 
 let dbPromise = null;
 let changeListener = null;
@@ -201,7 +203,7 @@ export async function wipeAll() {
       }));
     } else if (name === 'settings') {
       pending.push(done(os.getAll()).then((rows) => {
-        for (const row of rows) if (!String(row.key).startsWith('sync')) os.delete(row.key);
+        for (const row of rows) if (!deviceOnly(row.key)) os.delete(row.key);
       }));
     } else os.clear();
   }
@@ -217,7 +219,7 @@ export async function exportAll() {
   for (const name of STORES) {
     data[name] = await getAll(name);
     // Configurações da sincronização são só deste aparelho.
-    if (name === 'settings') data[name] = data[name].filter((r) => !String(r.key).startsWith('sync'));
+    if (name === 'settings') data[name] = data[name].filter((r) => !deviceOnly(r.key));
   }
   return data;
 }
@@ -237,8 +239,8 @@ export async function importAll(data) {
     const rows = data[name] || [];
     if (name === 'settings') {
       pending.push(done(os.getAll()).then((old) => {
-        for (const row of old) if (!String(row.key).startsWith('sync')) os.delete(row.key);
-        for (const row of rows) if (!String(row.key).startsWith('sync')) os.put(row);
+        for (const row of old) if (!deviceOnly(row.key)) os.delete(row.key);
+        for (const row of rows) if (!deviceOnly(row.key)) os.put(row);
       }));
       continue;
     }
@@ -257,6 +259,24 @@ export async function importAll(data) {
   await Promise.all(pending);
   await finished(tx);
   changed('transactions');
+}
+
+// Cópia de segurança antes de uma troca grande (importar backup, apagar
+// tudo). Fica só neste aparelho e permite desfazer a última troca.
+export async function saveUndoCopy(reason) {
+  const data = await exportAll();
+  await setSetting('localUndo', data);
+  const info = { at: Date.now(), reason };
+  await setSetting('localUndoInfo', info);
+  return info;
+}
+
+export async function restoreUndoCopy() {
+  const data = await getSetting('localUndo');
+  if (!data) throw new Error('Não há nada para desfazer.');
+  await importAll(data);
+  await setSetting('localUndo', null);
+  await setSetting('localUndoInfo', null);
 }
 
 // ---- Sincronização ------------------------------------------------------

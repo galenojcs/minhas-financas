@@ -1,10 +1,10 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=20';
-import * as core from './core.js?v=20';
-import * as statement from './statement.js?v=20';
-import { load } from './app.js?v=20';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, state, toast } from './ui.js?v=20';
-import { render } from './views.js?v=20';
+import * as db from './db.js?v=22';
+import * as core from './core.js?v=22';
+import * as statement from './statement.js?v=22';
+import { load } from './app.js?v=22';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, state, toast } from './ui.js?v=22';
+import { render } from './views.js?v=22';
 
 export async function exportBackup() {
   const data = await db.exportAll();
@@ -56,14 +56,14 @@ export async function exportCSV(txs, label) {
 export async function importStatementFile(file) {
   try {
     const text = statement.decodeText(await file.arrayBuffer());
-    const { format, items } = statement.parseStatement(file.name, text);
-    openImportPreview(file.name, format, items);
+    const { format, items, skipped } = statement.parseStatement(file.name, text);
+    openImportPreview(file.name, format, items, skipped);
   } catch (err) {
     alert(err.message || 'Não foi possível ler o arquivo.');
   }
 }
 
-export function openImportPreview(fileName, format, items) {
+export function openImportPreview(fileName, format, items, skipped = 0) {
   const ctx = { dest: state.accounts[0].id, invert: false };
   const rows = items.map((it, i) => ({ ...it, i, categoryId: '', checked: true, touched: false }));
   const catOptions = (type, sel) => state.categories.filter((c) => c.type === type)
@@ -77,7 +77,7 @@ export function openImportPreview(fileName, format, items) {
       r.type = signed > 0 ? 'income' : 'expense';
       r.value = Math.abs(signed);
       r.blocked = toCard && r.type === 'income';
-      r.dup = statement.isDuplicate({ ...r, amount: signed }, state.transactions);
+      r.dup = statement.isDuplicate({ ...r, amount: signed }, state.transactions, ctx.dest);
       const cat = state.categories.find((c) => c.id === r.categoryId);
       if (!cat || cat.type !== r.type) r.categoryId = statement.guessCategory(r.description, r.type, state.transactions, state.categories);
       if (!r.touched) r.checked = !r.dup && !r.blocked;
@@ -108,6 +108,7 @@ export function openImportPreview(fileName, format, items) {
 
   openSheet('Importar extrato', `<div id="imp-sheet">
     <p class="muted small" style="margin-top:-8px">${esc(fileName)} · ${format} · ${items.length} lançamento(s). Revise antes de importar: os repetidos já vêm desmarcados.</p>
+    ${skipped ? `<p class="small warn-text">⚠️ ${skipped} linha(s) do arquivo ficaram de fora porque a data ou o valor não estão num formato conhecido. Confira no extrato do banco.</p>` : ''}
     <div class="field"><label for="imp-dest">Importar para</label>
       <select id="imp-dest"><optgroup label="Contas">${accountOptions(ctx.dest)}</optgroup>
         ${state.cards.length ? `<optgroup label="Cartões de crédito">${state.cards.map((c) => `<option value="card:${esc(c.id)}">${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}</select></div>
@@ -259,9 +260,13 @@ export function openReminders() {
 export async function importBackup(file) {
   try {
     const data = JSON.parse(await file.text());
-    if (!confirm('Importar este backup vai substituir todos os dados atuais. Continuar?')) return;
+    if (!data || data.app !== 'financas') throw new Error('Este arquivo não é um backup do app de finanças.');
+    const when = data.exportedAt ? ` de ${new Date(data.exportedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : '';
+    const count = Array.isArray(data.transactions) ? data.transactions.length : 0;
+    if (!confirm(`Importar o backup${when} (${count} lançamento(s))? Ele substitui todos os dados atuais${state.sync.enabled ? ', também no Google Drive e nos outros aparelhos' : ''}. Uma cópia dos dados de agora fica guardada neste aparelho para você poder desfazer.`)) return;
+    await db.saveUndoCopy('importar um backup');
     await db.importAll(data);
-    await load(); render(); toast('Backup importado');
+    await load(); render(); toast('Backup importado · dá para desfazer em Ajustes');
   } catch (err) {
     alert(err.message || 'Não foi possível ler o arquivo.');
   }
