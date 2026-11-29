@@ -1,11 +1,13 @@
 // Telas e navegação. Usa db.js (dados) e core.js (regras).
-import * as db from './db.js?v=14';
-import * as core from './core.js?v=14';
-import { donut, bars, line } from './charts.js?v=14';
-import * as statement from './statement.js?v=14';
-import * as sync from './sync.js?v=14';
-import { GOOGLE_CLIENT_ID } from './config.js?v=14';
-import * as art from './bosses-art.js?v=14';
+import * as db from './db.js?v=15';
+import * as core from './core.js?v=15';
+import { donut, bars, line } from './charts.js?v=15';
+import * as statement from './statement.js?v=15';
+import * as sync from './sync.js?v=15';
+import { GOOGLE_CLIENT_ID } from './config.js?v=15';
+import * as art from './bosses-art.js?v=15';
+import * as hero from './hero.js?v=15';
+import * as heroArt from './hero-art.js?v=15';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,6 +30,7 @@ const state = {
   cards: [],
   goals: [],
   debts: [],
+  profile: null,
   reminders: { days: 3, notify: false },
   // Sincronização com o Google Drive (configuração só deste aparelho).
   sync: { enabled: false, email: '', lastAt: 0, fileId: null, status: 'off', error: '' },
@@ -83,6 +86,7 @@ async function load({ touchDefaults = false } = {}) {
   state.cards = (await db.getAll('cards')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   state.goals = (await db.getAll('goals')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   state.debts = (await db.getAll('debts')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  state.profile = (await db.get('profile', 'hero')) || null;
 
   // Categoria "Dívidas" (nova): criada uma vez por aparelho.
   if (!(await db.getSetting('debtCategorySeeded'))) {
@@ -136,6 +140,7 @@ function render() {
     b.classList.toggle('active', b.dataset.view === state.view));
   const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, reports: viewReports, goals: viewGoals, bosses: viewBosses };
   $('#view').innerHTML = views[state.view]();
+  if (state.view === 'bosses' || state.view === 'home') checkBossAttacks();
   syncReminderQueue();
 }
 
@@ -254,6 +259,7 @@ function viewHome() {
 
     ${state.cards.length ? `<h3 class="section-title">Cartões de crédito · faturas atuais</h3>${state.cards.map(cardTile).join('')}` : ''}
 
+    ${state.profile && (state.debts.length || state.cards.length) ? heroPanel() : ''}
     ${bossesHomeCard()}
 
     ${activeGoals.length ? `<section class="card"><div class="card-head"><h3>🏆 Objetivos</h3>
@@ -1442,6 +1448,8 @@ function openGoalForm(existing) {
       ${existing ? '' : `<div class="field"><label for="g-initial">Já tem guardado (R$) <span class="muted small">(opcional)</span></label>
         <input id="g-initial" inputmode="decimal" placeholder="0,00"></div>`}
       <p class="muted small" id="g-hint"></p>
+      <div class="field"><label class="switch"><input type="checkbox" id="g-emergency" ${goal.emergency ? 'checked' : ''}>
+        <span>🛡️ É a minha reserva de emergência (vira o escudo do herói)</span></label></div>
       <div class="field"><label>Cor</label><div class="colors">
         ${core.ACCOUNT_COLORS.map((c) => `<button type="button" data-color="${c}" class="${c === goal.color ? 'on' : ''}" style="background:${c}" aria-label="Cor ${c}"></button>`).join('')}
       </div></div>
@@ -1493,7 +1501,12 @@ function openGoalForm(existing) {
       name, target,
       icon: $('#g-icon').value.trim() || '🏆',
       deadline: $('#g-deadline').value,
+      emergency: $('#g-emergency').checked,
     };
+    // Só um objetivo pode ser a reserva de emergência.
+    if (record.emergency) {
+      for (const other of state.goals.filter((g) => g.emergency && g.id !== record.id)) await saveGoal({ ...other, emergency: false });
+    }
     if (!existing) {
       const initial = core.parseAmount($('#g-initial').value);
       if (Number.isFinite(initial) && initial > 0) record.deposits = [{ id: core.uid(), date: core.todayISO(), amount: initial }];
@@ -1584,6 +1597,135 @@ function openGoalSheet(id) {
   });
 }
 
+// ---- Herói --------------------------------------------------------------
+
+// Meses da reserva sempre arredondados para baixo (2,87 → 2,8: ainda não é ferro).
+const fmtMonths = (m) => (Math.floor(m * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const heroKey = () => state.profile?.hero || 'guerreiro';
+const heroName = () => state.profile?.name || heroArt.HEROES[heroKey()].name;
+
+function heroData() {
+  const key = core.monthKey(core.todayISO());
+  const life = hero.heroLife(state.transactions, state.plans, key);
+  const prog = hero.heroProgress({
+    transactions: state.transactions, plans: state.plans, cards: state.cards, debts: state.debts, goals: state.goals,
+  }, key);
+  return { life, prog };
+}
+
+const shieldText = (sh) => (sh.goal
+  ? `${sh.tierLabel || 'Sem escudo ainda'} · reserva cobre ${fmtMonths(sh.months)} mês(es) de gastos`
+  : 'Sem escudo: marque um objetivo como reserva de emergência');
+
+function heroPicker(cls = '') {
+  return `<div class="hero-grid ${cls}">${heroArt.HERO_KEYS.map((k) => `<button type="button" data-hero-pick="${k}" class="${state.profile?.hero === k ? 'on' : ''}">
+    ${heroArt.heroSvg(k, 'full')}<strong>${heroArt.HEROES[k].name}</strong><small>${heroArt.HEROES[k].desc}</small></button>`).join('')}</div>`;
+}
+
+function heroPanel() {
+  if (!state.profile) {
+    return `<section class="card hero-pick"><h3>⚔️ Escolha seu herói</h3>
+      <p class="muted small" style="margin-top:-4px">Ele enfrenta os chefões das suas dívidas. A vida dele é o dinheiro livre do mês; o escudo é a sua reserva de emergência.</p>
+      ${heroPicker()}</section>`;
+  }
+  const { life, prog } = heroData();
+  return `<button class="hero-panel" data-action="hero" id="hero-panel">
+    <span class="hero-fig">${heroArt.heroSvg(heroKey(), life.phase, prog.gear, { label: heroName() })}</span>
+    <span class="hero-info">
+      <span class="hero-title"><strong>${esc(heroName())}</strong><small class="lvl">Nv ${prog.level}</small></span>
+      <small class="muted">${prog.title}</small>
+      <span class="xp-bar" role="meter" aria-label="Experiência" aria-valuenow="${Math.round(prog.ratio * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.round(prog.ratio * 100)}%"></span></span>
+      <small class="muted">⭐ ${prog.xp - prog.base} / ${prog.next - prog.base} XP para o nível ${prog.level + 1}</small>
+      ${life.noIncome ? '<small class="hero-warn">❤️ Lance a renda do mês para ver a vida do herói</small>'
+        : `${hpBar(life.ratio, 'hero-hp-bar', 'Vida do herói')}
+          <small>❤️ ${core.formatMoney(life.hp)} livres de ${core.formatMoney(life.max)}${life.deficit ? ` · <b class="expense">${core.formatMoney(life.deficit)} no vermelho</b>` : ''}</small>`}
+      <small>🛡️ ${prog.shield.goal ? `${fmtMonths(prog.shield.months)} mês(es) de reserva` : 'sem escudo'}</small>
+      <span class="gear-row" aria-label="Equipamentos">${prog.equipment.map((e) => `<i class="${e.got ? 'got' : ''}" title="${e.name}${e.got ? '' : ' (bloqueado)'}">${e.icon}</i>`).join('')}</span>
+    </span>
+  </button>`;
+}
+
+async function saveProfile(changes) {
+  const profile = { id: 'hero', createdAt: Date.now(), name: '', hero: 'guerreiro', ...state.profile, ...changes };
+  await db.put('profile', profile);
+  state.profile = profile;
+}
+
+function openHeroSheet() {
+  const { life, prog } = heroData();
+  const p = state.profile;
+  openSheet('Seu herói', `<div id="hero-sheet">
+    <div class="boss-stage hero-stage" style="--lair-l:#e4ebfb;--lair-d:#1b2340">
+      <span class="tier">Nível ${prog.level} · ${prog.title}</span>
+      <div class="hero-big">${heroArt.heroSvg(p.hero, life.phase, prog.gear, { label: heroName() })}</div>
+    </div>
+    <div class="field" style="margin-top:12px"><label for="h-name">Nome do herói</label>
+      <input id="h-name" type="text" maxlength="20" value="${esc(p.name)}" placeholder="${esc(heroArt.HEROES[p.hero].name)}"></div>
+    <div class="field"><label>Personagem</label>${heroPicker('compact')}</div>
+
+    <h3 class="sheet-h">❤️ Vida do mês</h3>
+    ${life.noIncome ? '<p class="small muted">Sem renda lançada neste mês. Lance o salário (mesmo que pendente) ou defina a renda no planejamento.</p>'
+      : `${hpBar(life.ratio, 'big-hp', 'Vida do herói')}
+      <p class="small">Renda ${core.formatMoney(life.max)} − gastos e contas do mês ${core.formatMoney(life.spent)}${life.bleed ? ` − multas estimadas ${core.formatMoney(life.bleed)}` : ''} = <strong>${core.formatMoney(life.max - life.spent - life.bleed)}</strong> livres.</p>
+      ${life.deficit ? '<p class="small expense">😵 O herói desmaiou: o mês está no vermelho. No mês que vem ele volta com a vida cheia.</p>' : ''}
+      <p class="muted small">Cada gasto tira vida; cada receita devolve. Conta atrasada faz sangrar (multa e juros estimados). No vencimento de cada parcela, o chefão ataca.</p>`}
+
+    <h3 class="sheet-h">🛡️ Escudo</h3>
+    <p class="small">${shieldText(prog.shield)}.</p>
+    <p class="muted small">Madeira: 1 mês · Ferro: 3 meses · Ouro: 6 meses de gastos guardados.${prog.shield.avg ? ` Seu gasto médio: ${core.formatMoney(prog.shield.avg)}/mês.` : ''}</p>
+
+    <h3 class="sheet-h">⭐ Experiência · ${prog.xp} XP</h3>
+    <div class="xp-bar big"><span style="width:${Math.round(prog.ratio * 100)}%"></span></div>
+    <p class="muted small">Faltam ${prog.next - prog.xp} XP para o nível ${prog.level + 1}.</p>
+    ${prog.sources.map((s) => `<div class="limit-row"><label>${s.label} <small class="muted">(${s.count})</small></label><strong>+${s.xp} XP</strong></div>`).join('')}
+
+    <h3 class="sheet-h">🎒 Equipamentos</h3>
+    ${prog.equipment.map((e) => `<div class="gear-item ${e.got ? 'got' : ''}"><span class="gear-ico">${e.icon}</span>
+      <span><strong>${e.name}</strong><small>${e.got ? '✓ Conquistado' : `${e.how} · ${e.progress}`}</small></span></div>`).join('')}
+
+    <h3 class="sheet-h">📜 Itens</h3>
+    <div class="gear-item got"><span class="gear-ico">📜</span><span><strong>Pergaminho de estratégia</strong>
+      <small>Na ficha de qualquer chefão: simula quanto antes ele cai se você pagar um valor a mais por mês.</small></span></div>
+    <p class="muted small">Itens e equipamentos são do jogo: nunca mexem no seu dinheiro.</p>
+
+    <button class="btn" type="button" id="h-save">Salvar</button>
+    <button class="btn secondary" type="button" data-close>Fechar</button>
+  </div>`);
+  let chosen = p.hero;
+  $('#hero-sheet').addEventListener('click', async (e) => {
+    const pick = e.target.closest('[data-hero-pick]');
+    if (pick) {
+      chosen = pick.dataset.heroPick;
+      $('#hero-sheet').querySelectorAll('[data-hero-pick]').forEach((b) => b.classList.toggle('on', b === pick));
+      $('#hero-sheet .hero-big').innerHTML = heroArt.heroSvg(chosen, life.phase, prog.gear);
+      $('#h-name').placeholder = heroArt.HEROES[chosen].name;
+      return;
+    }
+    if (e.target.id === 'h-save') {
+      await saveProfile({ hero: chosen, name: $('#h-name').value.trim() });
+      closeSheet(); render(); toast('Herói salvo');
+    }
+  });
+}
+
+// No vencimento das parcelas, os chefões atacam o herói (aviso uma vez por dia).
+const ATTACK_KEY = 'financas-last-attack';
+function checkBossAttacks() {
+  if (!state.profile || !state.debts.length) return;
+  const today = core.todayISO();
+  const last = localStorage.getItem(ATTACK_KEY);
+  localStorage.setItem(ATTACK_KEY, today);
+  if (!last || last >= today) return;
+  const attacks = hero.bossAttacks(state.debts, state.transactions, last, today);
+  if (!attacks.length) return;
+  const total = attacks.reduce((s, t) => s + t.amount, 0);
+  const names = [...new Set(attacks.map((t) => state.debts.find((d) => d.id === t.debtId)?.name).filter(Boolean))];
+  setTimeout(() => {
+    $('#hero-panel')?.classList.add('hurt');
+    toast(`💥 ${names.length === 1 ? names[0] : `${names.length} chefões`} atacou: −${core.formatMoney(total)} da vida do herói`);
+  }, 300);
+}
+
 // ---- Chefões (dívidas) --------------------------------------------------
 
 const debtStatuses = () => state.debts.map((d) => core.debtStatus(d, state.transactions));
@@ -1605,10 +1747,10 @@ const pctLabel = (ratio) => {
 const hpLevel = (ratio) => (ratio > 0.66 ? 'high' : ratio > 0.33 ? 'mid' : 'low');
 
 // Barra de vida: colorida = vida que resta; cinza = vida que o chefão já perdeu.
-function hpBar(ratio, extraClass = '') {
+function hpBar(ratio, extraClass = '', label = 'Vida do chefão') {
   const pct = Math.max(0, Math.min(100, ratio * 100));
   return `<div class="hp-row ${extraClass}">
-    <div class="hp ${hpLevel(ratio)}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Vida do chefão: ${pctLabel(ratio)}">
+    <div class="hp ${hpLevel(ratio)}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="${label}: ${pctLabel(ratio)}">
       <span style="width:${pct}%"></span></div>
     <b class="hp-pct">${pctLabel(ratio)}</b></div>`;
 }
@@ -1686,7 +1828,7 @@ function viewBosses() {
   ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const count = active.length + cards.active.length;
 
-  return `
+  return `${heroPanel()}
     <section class="hero boss-hero">
       <div class="label">Vida total dos chefões</div>
       <div class="big">${core.formatMoney(total)}</div>
@@ -1889,7 +2031,8 @@ function openBossSheet(id) {
   const upcoming = core.debtInstallments(debt, state.transactions).filter((t) => !t.paid).slice(0, 4);
   const phase = s.defeated ? 'dead' : s.phase.key;
   openSheet(debt.name, `<div id="boss-sheet" class="boss-sheet">
-    <div class="boss-stage" style="${lairStyle(model)}">
+    <div class="boss-stage ${state.profile ? 'with-hero' : ''}" style="${lairStyle(model)}">
+      ${state.profile ? `<div class="stage-hero" id="stage-hero">${heroArt.heroSvg(heroKey(), heroData().life.phase, heroData().prog.gear)}</div>` : ''}
       <span class="tier tier-${s.tier.key}">${s.tier.label} · ${esc(core.DEBT_KINDS[debt.kind]?.label || '')}</span>
       <div class="boss-fig ${s.defeated ? '' : `move-${art.BOSS_MODELS[model].motion}`}" id="boss-fig">${art.bossSvg(model, phase, { label: art.BOSS_MODELS[model].name })}</div>
       <p class="boss-taunt">“${esc(core.bossTaunt(debt.id, s.defeated ? core.bossPhase(0, 1) : s.phase))}”</p>
@@ -1902,7 +2045,11 @@ function openBossSheet(id) {
       <div><small>Faltam</small><strong>${s.remainingCount}</strong></div>
       <div><small>Derrota prevista</small><strong>${s.payoffDate ? `${core.monthShort(core.monthKey(s.payoffDate))}/${s.payoffDate.slice(2, 4)}` : '—'}</strong></div>
     </div>
-    ${s.defeated ? '<p class="income" style="text-align:center"><strong>🏆 Chefão derrotado!</strong></p>' : ''}
+    ${s.defeated ? '<p class="income" style="text-align:center"><strong>🏆 Chefão derrotado!</strong></p>' : `
+    <details class="scroll"><summary>📜 Pergaminho de estratégia: e se eu pagar a mais?</summary>
+      <div class="field" style="margin:10px 0 6px"><label for="sc-extra">Valor a mais por mês (R$)</label>
+        <input id="sc-extra" inputmode="decimal" placeholder="Ex.: 150,00"></div>
+      <p class="small" id="sc-result">Digite um valor para ver quando o chefão cai.</p></details>`}
     ${debt.payroll && !s.defeated ? '<p class="small muted">Desconto em folha: cada parcela é um golpe automático no vencimento.</p>' : ''}
     ${upcoming.length ? `<h3 class="small muted" style="margin-top:16px">Próximas parcelas</h3>
       <div class="tx-list" style="box-shadow:none;border:1px solid var(--line)">${upcoming.map(txRow).join('')}</div>` : ''}
@@ -1914,6 +2061,17 @@ function openBossSheet(id) {
     </div>`}
   </div>`);
   lastHit = null;
+
+  $('#sc-extra')?.addEventListener('input', (e) => {
+    const extra = core.parseAmount(e.target.value);
+    const out = $('#sc-result');
+    if (!Number.isFinite(extra) || extra <= 0) { out.textContent = 'Digite um valor para ver quando o chefão cai.'; return; }
+    const sim = hero.simulateExtra(s.remainingCount, debt.installmentValue, extra, next?.date);
+    if (!sim) return;
+    out.innerHTML = sim.saved > 0
+      ? `Pagando ${core.formatMoney(extra)} a mais por mês (amortizando as últimas parcelas), o chefão cai em <strong>${sim.months} ${sim.months === 1 ? 'mês' : 'meses'}</strong>${sim.payoff ? ` (${esc(core.monthLabel(core.monthKey(sim.payoff)).toLowerCase())})` : ''}: <strong class="income">${sim.saved} ${sim.saved === 1 ? 'mês' : 'meses'} antes</strong>. E ainda sobra o desconto de juros que o banco dá na amortização.`
+      : `Com ${core.formatMoney(extra)} a mais por mês ainda não dá para quitar uma parcela inteira antes. Tente um valor maior (a parcela é ${core.formatMoney(debt.installmentValue)}).`;
+  });
 
   $('#boss-sheet').addEventListener('click', async (e) => {
     if (e.target.closest('#boss-attack') && next) {
@@ -1942,6 +2100,8 @@ function afterHit(debt, before, damage, { critical = false, reopen = false, hits
     if (bar) bar.outerHTML = segBar(after);
     lastHit = null;
   }
+  const heroFig = $('#stage-hero');
+  if (heroFig) { heroFig.classList.remove('lunge'); void heroFig.offsetWidth; heroFig.classList.add('lunge'); }
   const fig = $('#boss-fig');
   if (fig) {
     fig.classList.remove('hit', 'crit');
@@ -2364,6 +2524,8 @@ function bind() {
       if (go.dataset.go === 'list') state.listMode = go.dataset.modeGo || 'list';
       render(); window.scrollTo(0, 0); return;
     }
+    const pick = e.target.closest('[data-hero-pick]');
+    if (pick) { await saveProfile({ hero: pick.dataset.heroPick }); render(); return openHeroSheet(); }
     const boss = e.target.closest('[data-boss]');
     if (boss) return openBossSheet(boss.dataset.boss);
     const goal = e.target.closest('[data-goal]');
@@ -2408,6 +2570,7 @@ function bind() {
       case 'categories': return openCategories();
       case 'goals': state.view = 'goals'; render(); window.scrollTo(0, 0); return;
       case 'bosses': state.view = 'bosses'; render(); window.scrollTo(0, 0); return;
+      case 'hero': return openHeroSheet();
       case 'new-debt': return openDebtForm();
       case 'new-goal': return openGoalForm();
       case 'reminders': return openReminders();

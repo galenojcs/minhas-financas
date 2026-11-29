@@ -28,6 +28,8 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 - Chefões: cada dívida (consignado, empréstimo, financiamento, parcelamento de fatura) é um chefão cuja vida é o
   que falta pagar; parcelas criadas sozinhas, golpe crítico ao amortizar, cura com atraso, vitória e Salão dos
   derrotados. Fatura de cartão vencida e não paga inteira vira chefão sozinha
+- Herói (Guerreiro, Maga, Arqueira ou Ladino): vida = dinheiro livre do mês, escudo = reserva de emergência,
+  nível e experiência pelos hábitos, equipamentos conquistados e pergaminho que simula pagamento extra
 - Tema automático, claro ou escuro
 - Sincronização entre aparelhos pelo Google Drive (pasta escondida do próprio usuário)
 - Backup: exportar e importar um arquivo `.json`
@@ -41,6 +43,7 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 | `js/statement.js` | Leitura de extratos CSV e OFX (sem tela) |
 | `js/sync.js` + `js/config.js` | Sincronização com o Google Drive |
 | `js/bosses-art.js` | Desenhos dos 8 chefões da Arena (SVG, 4 expressões cada) |
+| `js/hero.js` + `js/hero-art.js` | Regras e desenhos do herói |
 | `js/app.js` | Telas e navegação |
 | `sw.js` + `manifest.webmanifest` | Instalação e funcionamento offline |
 

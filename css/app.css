@@ -706,11 +706,11 @@ button.sync-banner { cursor: pointer; }
 .boss-stage .boss-fig.move-stomp { animation-duration: 14s; }
 .boss-stage .boss-fig.move-fly, .boss-stage .boss-fig.move-float { animation: drift 8s ease-in-out infinite; }
 .boss-stage .boss-fig.move-sway { animation: none; }
-@keyframes patrol { 0%, 100% { transform: translateX(-58px); } 50% { transform: translateX(58px); } }
+@keyframes patrol { 0%, 100% { transform: translateX(calc(-1 * var(--patrol, 58px))); } 50% { transform: translateX(var(--patrol, 58px)); } }
 @keyframes drift {
-  0%, 100% { transform: translate(-44px, 4px); }
+  0%, 100% { transform: translate(calc(-.76 * var(--patrol, 58px)), 4px); }
   25% { transform: translate(0, -6px); }
-  50% { transform: translate(44px, 4px); }
+  50% { transform: translate(calc(.76 * var(--patrol, 58px)), 4px); }
   75% { transform: translate(0, 10px); }
 }
 
@@ -719,4 +719,79 @@ button.sync-banner { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   .boss-art, .boss-art *, .boss-stage .boss-fig { animation: none !important; }
+}
+
+/* ---- Herói ---- */
+.hero-art { width: 100%; height: 100%; display: block; overflow: visible; }
+.hero-art .hero-body { transform-box: view-box; transform-origin: 60px 106px; animation: hero-idle 2.4s ease-in-out infinite; }
+.hero-art .hero-arm-r { transform-box: view-box; transform-origin: 82px 72px; animation: hero-arm 2.4s ease-in-out infinite; }
+.hero-art.phase-weak .hero-body { animation-duration: 3.6s; }
+.hero-art.phase-dead .hero-body { animation: none; transform: rotate(-80deg) translate(-30px, 6px); filter: grayscale(.5); }
+.hero-art.phase-dead .hero-arm-r { animation: none; }
+.hero-art .hero-sweat { animation: sweat 1.4s ease-in infinite; }
+.hero-art .hero-dizzy { transform-box: view-box; transform-origin: 60px 12px; animation: boss-spin 2.5s linear infinite; }
+@keyframes hero-idle { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-2px) scale(1.01, .99); } }
+@keyframes hero-arm { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg); } }
+
+.hero-panel {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 14px; padding: 12px; text-align: left; cursor: pointer;
+  background: linear-gradient(135deg, var(--surface), var(--surface-2)); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); color: inherit; font: inherit;
+}
+.hero-panel.hurt .hero-fig { animation: hero-hurt .6s ease 2; }
+@keyframes hero-hurt { 0%, 100% { transform: none; } 30% { transform: translateX(-6px); filter: brightness(1.6) sepia(1) hue-rotate(-40deg) saturate(4); } 60% { transform: translateX(4px); } }
+.hero-fig { flex: none; width: 96px; height: 110px; border-radius: 14px; background: radial-gradient(circle at 50% 80%, rgba(255, 255, 255, .6), transparent 60%), #e4ebfb; }
+:root[data-theme="dark"] .hero-fig { background: radial-gradient(circle at 50% 80%, rgba(255, 255, 255, .08), transparent 60%), #1b2340; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hero-fig { background: radial-gradient(circle at 50% 80%, rgba(255, 255, 255, .08), transparent 60%), #1b2340; } }
+.hero-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hero-info small { font-size: .76rem; }
+.hero-title { display: flex; align-items: center; gap: 6px; }
+.hero-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvl { flex: none; background: var(--primary); color: var(--primary-ink); border-radius: 99px; padding: 1px 7px; font-weight: 700; font-size: .7rem; }
+.hero-warn { color: var(--warn); }
+.xp-bar { display: block; height: 6px; border-radius: 99px; background: var(--hp-lost); overflow: hidden; margin: 3px 0 1px; }
+.xp-bar > span { display: block; height: 100%; background: linear-gradient(90deg, #6f8cff, #a67ce0); border-radius: 99px; }
+.xp-bar.big { height: 10px; }
+.hero-hp-bar { margin: 4px 0 0; }
+.gear-row { display: flex; gap: 4px; margin-top: 4px; }
+.gear-row i { font-style: normal; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--surface-2); font-size: .9rem; filter: grayscale(1); opacity: .45; }
+.gear-row i.got { filter: none; opacity: 1; box-shadow: inset 0 0 0 1.5px #f2b84b; }
+
+.hero-pick h3 { margin-bottom: 8px; }
+.hero-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.hero-grid button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px 10px; border-radius: 14px;
+  border: 2px solid var(--line); background: var(--surface); color: inherit; font: inherit; cursor: pointer; text-align: center;
+}
+.hero-grid button .hero-art { width: 84px; height: 84px; }
+.hero-grid button small { color: var(--muted); font-size: .72rem; line-height: 1.2; }
+.hero-grid button.on { border-color: var(--primary); background: var(--surface-2); }
+.hero-grid.compact { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.hero-grid.compact button { padding: 4px 2px 6px; }
+.hero-grid.compact button .hero-art { width: 56px; height: 56px; }
+.hero-grid.compact button small { display: none; }
+.hero-grid.compact button strong { font-size: .72rem; }
+.hero-grid button:not(.on) .hero-art * { animation: none !important; }
+
+.hero-stage { padding-bottom: 6px; }
+.hero-big { width: 150px; height: 150px; margin: 14px auto 0; }
+.sheet-h { font-size: 1rem; margin: 18px 0 6px; }
+.gear-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.gear-item:last-of-type { border-bottom: 0; }
+.gear-item .gear-ico { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--surface-2); font-size: 1.2rem; filter: grayscale(1); opacity: .5; }
+.gear-item.got .gear-ico { filter: none; opacity: 1; box-shadow: inset 0 0 0 2px #f2b84b; }
+.gear-item strong, .gear-item small { display: block; }
+.gear-item small { color: var(--muted); font-size: .78rem; }
+
+/* Herói no palco da batalha */
+.boss-stage.with-hero { --patrol: 34px; }
+.boss-stage.with-hero .boss-fig { width: 150px; height: 150px; margin: 18px 6px 0 auto; }
+.stage-hero { position: absolute; left: 6px; bottom: 36px; width: 96px; height: 96px; z-index: 1; }
+.stage-hero.lunge { animation: lunge .5s ease; }
+@keyframes lunge { 0%, 100% { transform: none; } 40% { transform: translateX(70px) rotate(6deg); } 55% { transform: translateX(62px); } }
+.scroll { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.scroll summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-art *, .stage-hero.lunge, .hero-panel.hurt .hero-fig { animation: none !important; }
 }

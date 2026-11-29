@@ -1,0 +1,165 @@
+// Regras do herói. Funções puras: tudo vem do dinheiro de verdade.
+//   ❤️ Vida = dinheiro livre do mês (renda − gastos − contas do mês)
+//   🛡️ Escudo = reserva de emergência (em meses de gastos cobertos)
+//   ⭐ Experiência = hábitos (chefões derrotados, parcelas, objetivos, orçamento)
+// Itens não mexem no dinheiro: são equipamentos visuais e o pergaminho
+// (simulação de pagamento extra).
+import {
+  byMonth, summarize, monthKey, shiftMonth, todayISO, isCardPurchase, lateEstimate,
+  goalProgress, debtStatus, cardBosses, planExpenses, planTotals, addMonthsISO,
+} from './core.js?v=15';
+
+const phaseOf = (ratio) => (ratio <= 0 ? 'dead' : ratio > 0.66 ? 'full' : ratio > 0.33 ? 'hurt' : 'weak');
+
+// ❤️ Vida do mês.
+export function heroLife(transactions, plans, key, today = todayISO()) {
+  const txs = byMonth(transactions, key);
+  const sum = summarize(txs);
+  const planned = plans.get?.(key)?.income || 0;
+  const max = Math.max(sum.income, planned);
+  const overdue = txs.filter((t) => t.type === 'expense' && !t.paid && !isCardPurchase(t) && t.date < today);
+  const bleed = lateEstimate(overdue, 1, today);
+  const free = max - sum.expense - bleed;
+  const hp = Math.max(0, Math.min(max, free));
+  const ratio = max ? hp / max : 0;
+  return {
+    max, hp, spent: sum.expense, bleed, ratio,
+    deficit: free < 0 ? -free : 0,
+    noIncome: max === 0,
+    phase: max ? phaseOf(ratio) : 'full',
+  };
+}
+
+// Gasto médio por mês (últimos 3 meses fechados) — base do escudo.
+export function averageExpense(transactions, key) {
+  const values = [1, 2, 3].map((i) => summarize(byMonth(transactions, shiftMonth(key, -i))).expense).filter((v) => v > 0);
+  if (values.length) return Math.round(values.reduce((s, v) => s + v, 0) / values.length);
+  return summarize(byMonth(transactions, key)).expense;
+}
+
+export const SHIELD_TIERS = [
+  { key: 'ouro', months: 6, label: 'Escudo de ouro' },
+  { key: 'ferro', months: 3, label: 'Escudo de ferro' },
+  { key: 'madeira', months: 1, label: 'Escudo de madeira' },
+];
+
+// 🛡️ Escudo: o objetivo marcado como reserva de emergência.
+export function heroShield(goals, transactions, key, today = todayISO()) {
+  const goal = goals.find((g) => g.emergency);
+  if (!goal) return { goal: null, months: 0, tier: null, saved: 0, avg: 0 };
+  const saved = Math.max(0, goalProgress(goal, today).saved);
+  const avg = averageExpense(transactions, key);
+  const months = avg ? saved / avg : 0;
+  const tier = SHIELD_TIERS.find((t) => months >= t.months) || null;
+  return { goal, saved, avg, months, tier: tier?.key || null, tierLabel: tier?.label || '' };
+}
+
+// Meses (já fechados) em que o gasto ficou dentro do planejamento.
+export function monthsWithinBudget(transactions, plans, cards, key) {
+  let count = 0;
+  for (const plan of plans.values?.() || []) {
+    if (plan.month >= key) continue;
+    const totals = planTotals(plan);
+    if (!totals.limitsTotal) continue;
+    const spent = planExpenses(transactions, cards, plan.month, plan.cardMode).reduce((s, t) => s + t.amount, 0);
+    if (spent <= totals.limitsTotal) count += 1;
+  }
+  return count;
+}
+
+const endOfDayMs = (iso) => new Date(`${iso}T23:59:59`).getTime();
+
+// Meses (já fechados) em que todas as contas agendadas foram pagas em dia.
+// Conta agendada = lançada antes do vencimento (createdAt < data).
+export function monthsAllOnTime(transactions, key) {
+  const months = new Map();
+  for (const t of transactions) {
+    if (t.type !== 'expense' || isCardPurchase(t)) continue;
+    const m = monthKey(t.date);
+    if (m >= key || !(t.createdAt < new Date(`${t.date}T00:00:00`).getTime())) continue;
+    const onTime = t.paid && (!(t.updatedAt > 1) || t.updatedAt <= endOfDayMs(t.date));
+    months.set(m, (months.get(m) ?? true) && onTime);
+  }
+  return [...months.values()].filter(Boolean).length;
+}
+
+const BOSS_XP = { lacaio: 100, elite: 250, chefao: 500, final: 1000 };
+export const LEVEL_TITLES = ['Aprendiz', 'Aventureiro', 'Guardião do orçamento', 'Caçador de juros', 'Cavaleiro', 'Mestre das finanças', 'Lenda'];
+
+export const xpForLevel = (level) => 50 * (level - 1) * level;
+export function levelFromXp(xp) {
+  let level = 1;
+  while (xp >= xpForLevel(level + 1)) level += 1;
+  const base = xpForLevel(level);
+  const next = xpForLevel(level + 1);
+  return { level, title: LEVEL_TITLES[Math.min(level, LEVEL_TITLES.length) - 1], xp, base, next, ratio: (xp - base) / (next - base) };
+}
+
+// ⭐ Experiência e equipamentos.
+export function heroProgress({ transactions, plans, cards, debts, goals }, key = monthKey(todayISO()), today = todayISO()) {
+  const statuses = debts.map((d) => debtStatus(d, transactions, today));
+  const defeatedDebts = statuses.filter((s) => s.defeated);
+  const defeatedCards = cardBosses(cards, transactions, today).defeated;
+  const installmentsPaid = transactions.filter((t) => t.debtId && !t.debtExtra && t.paid).length;
+  const goalsDone = goals.filter((g) => goalProgress(g, today).status === 'done').length;
+  const budgetMonths = monthsWithinBudget(transactions, plans, cards, key);
+  const onTimeMonths = monthsAllOnTime(transactions, key);
+
+  const sources = [
+    { label: 'Chefões derrotados', count: defeatedDebts.length, xp: defeatedDebts.reduce((s, x) => s + (BOSS_XP[x.tier.key] || 100), 0) },
+    { label: 'Faturas atrasadas quitadas', count: defeatedCards.length, xp: defeatedCards.length * 150 },
+    { label: 'Parcelas pagas', count: installmentsPaid, xp: installmentsPaid * 10 },
+    { label: 'Objetivos alcançados', count: goalsDone, xp: goalsDone * 200 },
+    { label: 'Meses dentro do orçamento', count: budgetMonths, xp: budgetMonths * 150 },
+    { label: 'Meses com contas em dia', count: onTimeMonths, xp: onTimeMonths * 100 },
+  ];
+  const xp = sources.reduce((s, x) => s + x.xp, 0);
+  const lvl = levelFromXp(xp);
+  const bossesDown = defeatedDebts.length + defeatedCards.length;
+  const shield = heroShield(goals, transactions, key, today);
+
+  const equipment = [
+    { key: 'sword', icon: '⚔️', name: 'Espada', got: bossesDown >= 1, how: 'Derrote seu primeiro chefão.', progress: `${Math.min(bossesDown, 1)}/1` },
+    { key: 'shield', icon: '🛡️', name: shield.tierLabel || 'Escudo', got: !!shield.tier,
+      how: shield.goal ? 'Junte na reserva o equivalente a 1 mês de gastos (3 = ferro, 6 = ouro).' : 'Marque um objetivo como reserva de emergência.',
+      progress: shield.goal ? `${(Math.floor(shield.months * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mês(es)` : '—' },
+    { key: 'helmet', icon: '🪖', name: 'Elmo', got: budgetMonths >= 3, how: 'Feche 3 meses dentro do planejamento.', progress: `${Math.min(budgetMonths, 3)}/3` },
+    { key: 'boots', icon: '👢', name: 'Botas', got: onTimeMonths >= 1, how: 'Feche um mês com todas as contas agendadas pagas em dia.', progress: `${Math.min(onTimeMonths, 1)}/1` },
+    { key: 'cape', icon: '🧥', name: 'Capa', got: lvl.level >= 5, how: 'Chegue ao nível 5.', progress: `nível ${lvl.level}/5` },
+  ];
+  const gear = {
+    sword: equipment[0].got, shield: shield.tier, helmet: equipment[2].got, boots: equipment[3].got, cape: equipment[4].got,
+  };
+  return { ...lvl, sources, equipment, gear, shield, bossesDown };
+}
+
+// Parcelas de chefões que venceram entre `since` (exclusive) e hoje: são os
+// "ataques" dos chefões ao herói.
+export function bossAttacks(debts, transactions, since, today = todayISO()) {
+  const ids = new Set(debts.map((d) => d.id));
+  return transactions
+    .filter((t) => ids.has(t.debtId) && !t.debtExtra && t.date > since && t.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// 📜 Pergaminho: pagando `extra` a mais por mês (amortizando as últimas
+// parcelas), em quantos meses o chefão cai? Conta conservadora: não inclui
+// o desconto de juros que o banco dá na amortização.
+export function simulateExtra(remainingCount, installmentValue, extra, firstDue) {
+  if (!remainingCount || !installmentValue) return null;
+  let months = 0;
+  let left = remainingCount;
+  let carry = 0;
+  while (left > 0 && months < 1000) {
+    months += 1;
+    left -= 1;
+    carry += extra;
+    const cut = Math.floor(carry / installmentValue);
+    if (cut > 0) { left -= cut; carry -= cut * installmentValue; }
+  }
+  return {
+    months,
+    saved: remainingCount - months,
+    payoff: firstDue ? addMonthsISO(firstDue, months - 1) : null,
+  };
+}

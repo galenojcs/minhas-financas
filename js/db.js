@@ -7,10 +7,10 @@
 // os dados de dois aparelhos sem perder nada (veja sync.js).
 
 const DB_NAME = 'financas';
-const DB_VERSION = 7;
-export const STORES = ['transactions', 'categories', 'budgets', 'settings', 'accounts', 'cards', 'plans', 'goals', 'debts'];
+const DB_VERSION = 8;
+export const STORES = ['transactions', 'categories', 'budgets', 'settings', 'accounts', 'cards', 'plans', 'goals', 'debts', 'profile'];
 // Stores que vão para o Google Drive (os outros são só deste aparelho).
-export const SYNC_STORES = ['transactions', 'categories', 'accounts', 'cards', 'plans', 'goals', 'debts'];
+export const SYNC_STORES = ['transactions', 'categories', 'accounts', 'cards', 'plans', 'goals', 'debts', 'profile'];
 
 const KEY_PATH = { plans: 'month', settings: 'key', budgets: 'categoryId', deleted: 'key' };
 export const keyOf = (name, row) => row[KEY_PATH[name] || 'id'];
@@ -69,10 +69,14 @@ function openDb() {
       if (!db.objectStoreNames.contains('debts')) {
         db.createObjectStore('debts', { keyPath: 'id' });
       }
+      // Versão 8: perfil do jogador { id: 'hero', hero, name }.
+      if (!db.objectStoreNames.contains('profile')) {
+        db.createObjectStore('profile', { keyPath: 'id' });
+      }
       // Dados que já existiam antes da sincronização recebem updatedAt = 1:
       // assim valem mais que os padrões (updatedAt = 0) de um aparelho novo.
       if (event.oldVersion > 0 && event.oldVersion < 6) {
-        for (const name of SYNC_STORES.filter((n) => n !== 'debts')) {
+        for (const name of SYNC_STORES.filter((n) => n !== 'debts' && n !== 'profile')) {
           req.transaction.objectStore(name).openCursor().onsuccess = (e) => {
             const cursor = e.target.result;
             if (!cursor) return;
@@ -209,7 +213,7 @@ export async function wipeAll() {
 // ---- Backup -------------------------------------------------------------
 
 export async function exportAll() {
-  const data = { app: 'financas', version: 7, exportedAt: new Date().toISOString() };
+  const data = { app: 'financas', version: 8, exportedAt: new Date().toISOString() };
   for (const name of STORES) {
     data[name] = await getAll(name);
     // Configurações da sincronização são só deste aparelho.
