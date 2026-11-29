@@ -399,3 +399,16 @@ button.cal-cell:hover { background: var(--surface-2); }
   position: sticky; bottom: -20px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
   padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: var(--surface-2); font-size: .9rem;
 }
+
+/* Sincronização */
+.sync-banner {
+  display: block; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; text-align: left;
+  border: 1px solid var(--line); background: var(--surface); color: var(--primary); font: inherit; font-size: .88rem; font-weight: 600;
+}
+button.sync-banner { cursor: pointer; }
+.sync-banner.error { color: var(--expense); }
+.sync-banner.muted { color: var(--muted); font-weight: 500; }
+.sync-list { padding-left: 18px; margin: 0 0 16px; }
+.sync-list li { margin-bottom: 6px; }
+.sync-box { grid-template-columns: 1fr 1fr; }
+.sync-box strong { overflow-wrap: anywhere; font-size: .85rem; }

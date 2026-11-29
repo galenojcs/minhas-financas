@@ -1,0 +1,164 @@
+// Sincronização com o Google Drive do próprio usuário.
+// Os dados ficam num arquivo da pasta escondida "appDataFolder": só este
+// app enxerga, e o arquivo não aparece entre os arquivos do Drive.
+import { SYNC_STORES, keyOf } from './db.js';
+
+const FILE_NAME = 'financas-sync.json';
+const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
+const TOMBSTONE_DAYS = 365;
+
+// ---- Juntar os dados (função pura) --------------------------------------
+
+// Junta a foto deste aparelho com a do Drive. Para cada registro, fica a
+// versão alterada por último; empate = a do Drive. Uma exclusão vence se
+// for mais nova que a última alteração do registro.
+export function mergeSnapshots(local, remote, now = Date.now()) {
+  remote = remote || { stores: {}, deleted: [] };
+  const tombs = new Map();
+  for (const t of [...(remote.deleted || []), ...(local.deleted || [])]) {
+    const old = tombs.get(t.key);
+    if (!old || t.deletedAt > old.deletedAt) tombs.set(t.key, t);
+  }
+  const limit = now - TOMBSTONE_DAYS * 86400000;
+  const stores = {};
+  for (const name of SYNC_STORES) {
+    const map = new Map();
+    for (const row of remote.stores?.[name] || []) map.set(keyOf(name, row), row);
+    for (const row of local.stores?.[name] || []) {
+      const key = keyOf(name, row);
+      const other = map.get(key);
+      if (!other || (row.updatedAt || 0) > (other.updatedAt || 0)) map.set(key, row);
+    }
+    stores[name] = [...map.entries()]
+      .filter(([key, row]) => {
+        const t = tombs.get(`${name}:${key}`);
+        return !t || t.deletedAt < (row.updatedAt || 0);
+      })
+      .map(([, row]) => row);
+  }
+  const deleted = [...tombs.values()].filter((t) => t.deletedAt >= limit);
+  const merged = { stores, deleted };
+  return {
+    merged,
+    localChanged: fingerprint(merged) !== fingerprint(local),
+    remoteChanged: fingerprint(merged) !== fingerprint(remote),
+  };
+}
+
+// Texto estável de uma foto (para saber se algo mudou).
+function fingerprint(snap) {
+  const sortObj = (v) => (Array.isArray(v) ? v.map(sortObj) : v && typeof v === 'object'
+    ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortObj(v[k])])) : v);
+  const parts = SYNC_STORES.map((name) => (snap.stores?.[name] || [])
+    .map((r) => JSON.stringify(sortObj(r))).sort().join('\n'));
+  parts.push((snap.deleted || []).map((t) => `${t.key}@${t.deletedAt}`).sort().join('\n'));
+  return parts.join('\n--\n');
+}
+
+// ---- Login do Google (Google Identity Services) -------------------------
+
+export class AuthError extends Error {}
+
+let gisPromise = null;
+function loadGis() {
+  if (globalThis.google?.accounts?.oauth2) return Promise.resolve();
+  if (!gisPromise) {
+    gisPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.onload = resolve;
+      s.onerror = () => { gisPromise = null; reject(new Error('Sem conexão com o Google.')); };
+      document.head.appendChild(s);
+    });
+  }
+  return gisPromise;
+}
+
+// Carrega o script do Google antes do toque (a janela abre mais rápido).
+export function preload() { loadGis().catch(() => {}); }
+
+// Pede um acesso ao Drive (vale cerca de 1 hora). Abre a janela do Google;
+// precisa ser chamado a partir de um toque da pessoa.
+export async function requestToken(clientId, { consent = false } = {}) {
+  await loadGis();
+  return new Promise((resolve, reject) => {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: SCOPE,
+      callback: (resp) => {
+        if (resp.error) return reject(new AuthError(resp.error_description || resp.error));
+        if (!google.accounts.oauth2.hasGrantedAllScopes(resp, 'https://www.googleapis.com/auth/drive.appdata')) {
+          return reject(new AuthError('É preciso permitir o acesso ao Google Drive para sincronizar.'));
+        }
+        resolve({ token: resp.access_token, expiresAt: Date.now() + (Number(resp.expires_in) - 60) * 1000 });
+      },
+      error_callback: (err) => reject(new AuthError(
+        err.type === 'popup_closed' ? 'A janela do Google foi fechada.'
+          : err.type === 'popup_failed_to_open' ? 'O navegador bloqueou a janela do Google. Permita pop-ups para este site e tente de novo.'
+            : 'Não foi possível entrar com o Google.',
+      )),
+    });
+    client.requestAccessToken({ prompt: consent ? 'consent' : '' });
+  });
+}
+
+export async function revokeToken(token) {
+  try { await loadGis(); google.accounts.oauth2.revoke(token, () => {}); } catch { /* sem internet */ }
+}
+
+// ---- Google Drive -------------------------------------------------------
+
+async function api(token, url, options = {}) {
+  const res = await fetch(url, { ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } });
+  if (res.status === 401) throw new AuthError('O acesso ao Google expirou.');
+  return res;
+}
+
+export async function userEmail(token) {
+  const res = await api(token, 'https://www.googleapis.com/oauth2/v3/userinfo');
+  return res.ok ? (await res.json()).email || '' : '';
+}
+
+export async function findFile(token) {
+  const q = encodeURIComponent(`name='${FILE_NAME}' and trashed=false`);
+  const res = await api(token, `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`);
+  if (!res.ok) throw new Error(`Erro ao procurar o arquivo no Drive (${res.status}).`);
+  return (await res.json()).files?.[0]?.id || null;
+}
+
+// Devolve a foto guardada no Drive, ou null se o arquivo não existir mais.
+export async function download(token, fileId) {
+  const res = await api(token, `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Erro ao baixar do Drive (${res.status}).`);
+  const data = await res.json();
+  if (data?.app !== 'financas' || !data.stores) throw new Error('O arquivo do Drive não é deste app.');
+  return { stores: data.stores, deleted: data.deleted || [] };
+}
+
+// Cria ou atualiza o arquivo. Devolve o id do arquivo.
+export async function upload(token, fileId, snap) {
+  const body = JSON.stringify({ app: 'financas', version: 1, savedAt: new Date().toISOString(), ...snap });
+  if (fileId) {
+    const res = await api(token, `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body,
+    });
+    if (res.ok) return fileId;
+    if (res.status !== 404) throw new Error(`Erro ao enviar para o Drive (${res.status}).`);
+  }
+  const boundary = `financas${Date.now()}`;
+  const meta = JSON.stringify({ name: FILE_NAME, parents: ['appDataFolder'], mimeType: 'application/json' });
+  const multipart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n`
+    + `--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`;
+  const res = await api(token, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+    method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body: multipart,
+  });
+  if (!res.ok) throw new Error(`Erro ao criar o arquivo no Drive (${res.status}).`);
+  return (await res.json()).id;
+}
+
+export async function deleteFile(token, fileId) {
+  const res = await api(token, `https://www.googleapis.com/drive/v3/files/${fileId}`, { method: 'DELETE' });
+  if (!res.ok && res.status !== 404) throw new Error(`Erro ao apagar do Drive (${res.status}).`);
+}

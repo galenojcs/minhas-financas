@@ -25,6 +25,7 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 - Importar extrato do banco (CSV ou OFX), com revisão, categoria sugerida e aviso de repetidos
 - Exportar lançamentos em CSV (abre no Excel e no Google Planilhas)
 - Categorias personalizáveis
+- Sincronização entre aparelhos pelo Google Drive (pasta escondida do próprio usuário)
 - Backup: exportar e importar um arquivo `.json`
 
 ## Estrutura
@@ -34,6 +35,7 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 | `js/db.js` | Salva os dados no aparelho e faz o backup |
 | `js/charts.js` | Gráficos em SVG, sem bibliotecas |
 | `js/statement.js` | Leitura de extratos CSV e OFX (sem tela) |
+| `js/sync.js` + `js/config.js` | Sincronização com o Google Drive |
 | `js/app.js` | Telas e navegação |
 | `sw.js` + `manifest.webmanifest` | Instalação e funcionamento offline |
 
@@ -49,6 +51,11 @@ envie esta pasta para um repositório e ative Settings → Pages. No celular, ab
 "Adicionar à tela inicial" ou "Instalar app".
 
 Ao alterar arquivos do app, aumente a versão `VERSION` em `sw.js` para os celulares receberem a atualização.
+
+## Sincronização (Google Drive)
+O `js/config.js` tem o ID do cliente OAuth do projeto "Minhas Financas" no Google Cloud
+(não é segredo). O app está em modo de teste: só quem estiver em Google Auth Platform → Público →
+Usuários de teste consegue entrar. Endereços autorizados: `https://galenojcs.github.io` e `http://localhost:8080`.
 
 ## Futuro: app Android nativo
 1. Instalar o Node.js e o Android Studio.

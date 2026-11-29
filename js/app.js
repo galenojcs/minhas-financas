@@ -3,6 +3,8 @@ import * as db from './db.js';
 import * as core from './core.js';
 import { donut, bars, line } from './charts.js';
 import * as statement from './statement.js';
+import * as sync from './sync.js';
+import { GOOGLE_CLIENT_ID } from './config.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,21 +27,26 @@ const state = {
   cards: [],
   goals: [],
   reminders: { days: 3, notify: false },
+  // Sincronização com o Google Drive (configuração só deste aparelho).
+  sync: { enabled: false, email: '', lastAt: 0, fileId: null, status: 'off', error: '' },
 };
 
 // ---- Carregar dados -----------------------------------------------------
 
-async function load() {
+// touchDefaults: depois de "Apagar todos os dados", os padrões recriados
+// precisam valer mais que as exclusões (senão a sincronização os apagaria).
+async function load({ touchDefaults = false } = {}) {
+  const auto = { touch: touchDefaults };
   state.categories = await db.getAll('categories');
   if (!state.categories.length && !(await db.getSetting('seeded'))) {
-    await db.putMany('categories', core.DEFAULT_CATEGORIES);
+    await db.putMany('categories', core.DEFAULT_CATEGORIES.map((c) => ({ ...c })), auto);
     await db.setSetting('seeded', true);
     state.categories = await db.getAll('categories');
   }
 
   state.accounts = await db.getAll('accounts');
   if (!state.accounts.length) {
-    await db.put('accounts', { ...core.DEFAULT_ACCOUNT, createdAt: Date.now() });
+    await db.put('accounts', { ...core.DEFAULT_ACCOUNT, createdAt: Date.now() }, auto);
     state.accounts = await db.getAll('accounts');
   }
   state.accounts.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -56,7 +63,7 @@ async function load() {
     if (typeof t.paid !== 'boolean') { t.paid = true; changed = true; }
     if (changed) fixed.push(t);
   }
-  if (fixed.length) await db.putMany('transactions', fixed);
+  if (fixed.length) await db.putMany('transactions', fixed, { touch: false });
 
   // Planejamentos por mês. Os limites da versão antiga (iguais para todos os
   // meses) viram o planejamento do mês atual, uma única vez.
@@ -65,7 +72,7 @@ async function load() {
   if (!plans.length && oldBudgets.length && !(await db.getSetting('budgetsMigrated'))) {
     const plan = core.emptyPlan(core.monthKey(core.todayISO()));
     for (const b of oldBudgets) if (b.limit > 0) plan.limits[b.categoryId] = b.limit;
-    await db.put('plans', plan);
+    await db.put('plans', plan, { touch: false });
     plans.push(plan);
   }
   if (oldBudgets.length) await db.setSetting('budgetsMigrated', true);
@@ -74,6 +81,12 @@ async function load() {
   state.cards = (await db.getAll('cards')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   state.goals = (await db.getAll('goals')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   state.reminders = { days: 3, notify: false, ...(await db.getSetting('reminders', {})) };
+  Object.assign(state.sync, {
+    enabled: !!GOOGLE_CLIENT_ID && !!(await db.getSetting('syncEnabled')),
+    email: await db.getSetting('syncEmail', ''),
+    lastAt: await db.getSetting('syncLastAt', 0),
+    fileId: await db.getSetting('syncFileId', null),
+  });
 }
 
 const planFor = (month) => state.plans.get(month) || null;
@@ -187,7 +200,7 @@ function viewHome() {
   const shownInv = new Set(billInv.map((b) => `${b.invoice.card.id}|${b.invoice.key}`));
   const otherInvoices = invoicesDue.filter((i) => !shownInv.has(`${i.card.id}|${i.key}`));
 
-  return `
+  return `${syncBanner()}
     <section class="hero">
       <div class="label">Saldo atual</div>
       <div class="big">${core.formatMoney(current)}</div>
@@ -569,6 +582,9 @@ function viewSettings() {
       ${item('reports', '📊', 'Relatórios', 'Por categoria, por dia, mensal e por tag')}
       ${item('goals', '🏆', 'Objetivos', 'Metas de economia com valor e prazo')}
       ${item('reminders', '🔔', 'Lembretes', `Contas que vencem em ${state.reminders.days ? `até ${state.reminders.days} dia(s)` : 'no dia'}${state.reminders.notify ? ' · notificações ligadas' : ''}`)}
+    </section>
+    <section class="card"><h3>Sincronização</h3>
+      ${item('sync', '☁️', 'Google Drive', syncSubtitle())}
     </section>
     <section class="card"><h3>Extratos e planilhas</h3>
       ${item('import-statement', '📥', 'Importar extrato', 'Arquivo CSV ou OFX baixado do banco')}
@@ -1878,9 +1894,12 @@ function bind() {
       case 'export': return exportBackup();
       case 'import': return $('#import-file').click();
       case 'reset':
-        if (!confirm('Apagar TODOS os lançamentos, contas, cartões, categorias, planejamentos e objetivos deste aparelho? Não dá para desfazer. Dica: exporte um backup antes.')) return;
-        for (const s of db.STORES) await db.clear(s);
-        await load(); render(); toast('Dados apagados');
+        if (!confirm(`Apagar TODOS os lançamentos, contas, cartões, categorias, planejamentos e objetivos deste aparelho?${state.sync.enabled ? ' Com a sincronização ligada, eles também serão apagados do Google Drive e dos outros aparelhos.' : ''} Não dá para desfazer. Dica: exporte um backup antes.`)) return;
+        await db.wipeAll();
+        await load({ touchDefaults: true }); render(); toast('Dados apagados');
+        return;
+      case 'sync': return openSyncSheet();
+      case 'sync-now': return runSync({ interactive: true });
     }
   });
 
@@ -1897,6 +1916,217 @@ function bind() {
   });
 }
 
+// ---- Sincronização com o Google Drive -----------------------------------
+
+const TOKEN_KEY = 'financas-google-token';
+let syncRunning = false;
+let syncAgain = false;
+let syncTimer = null;
+let changeCount = 0;
+
+function storedToken() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || 'null');
+    return t && t.expiresAt > Date.now() ? t.token : null;
+  } catch { return null; }
+}
+function saveToken(t) { localStorage.setItem(TOKEN_KEY, JSON.stringify(t)); }
+function forgetToken() { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); }
+
+function formatDateTime(ms) {
+  if (!ms) return 'nunca';
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? `hoje às ${time}` : `${d.toLocaleDateString('pt-BR')} às ${time}`;
+}
+
+function syncSubtitle() {
+  const s = state.sync;
+  if (!GOOGLE_CLIENT_ID) return 'Ainda não configurada';
+  if (!s.enabled) return 'Desligada · toque para conectar';
+  if (s.status === 'syncing') return 'Sincronizando…';
+  if (s.status === 'error') return `Erro: ${esc(s.error)}`;
+  return `${esc(s.email || 'Conectado')} · ${formatDateTime(s.lastAt)}`;
+}
+
+// Faixa na tela inicial quando é preciso um toque para sincronizar.
+function syncBanner() {
+  const s = state.sync;
+  if (!s.enabled) return '';
+  if (s.status === 'needs-auth') return '<button class="sync-banner" data-action="sync-now">☁️ Toque para sincronizar com o Google Drive</button>';
+  if (s.status === 'error') return `<button class="sync-banner error" data-action="sync-now">⚠️ Não sincronizou: ${esc(s.error)} · tentar de novo</button>`;
+  if (s.status === 'syncing') return '<div class="sync-banner muted">☁️ Sincronizando…</div>';
+  return '';
+}
+
+function setSyncStatus(status, error = '') {
+  state.sync.status = status;
+  state.sync.error = error;
+  // Só redesenha telas que mostram o estado (sem atrapalhar formulários abertos).
+  if ((state.view === 'home' || state.view === 'settings') && $('#sheet').hidden) render();
+  const info = $('#sync-info');
+  if (info) info.textContent = syncSubtitle().replace(/&amp;/g, '&');
+}
+
+async function getToken(interactive, consent = false) {
+  const saved = storedToken();
+  if (saved) return saved;
+  if (!interactive) return null;
+  const t = await sync.requestToken(GOOGLE_CLIENT_ID, { consent });
+  saveToken(t);
+  return t.token;
+}
+
+// Junta os dados deste aparelho com os do Drive.
+// interactive = veio de um toque (pode abrir a janela do Google).
+async function runSync({ interactive = false } = {}) {
+  if (!state.sync.enabled || !GOOGLE_CLIENT_ID) return;
+  if (!navigator.onLine) { if (interactive) toast('Sem internet. Sincroniza quando a conexão voltar.'); return; }
+  if (syncRunning) { syncAgain = true; return; }
+  syncRunning = true;
+  clearTimeout(syncTimer);
+  try {
+    const token = await getToken(interactive);
+    if (!token) { setSyncStatus('needs-auth'); return; }
+    setSyncStatus('syncing');
+    const before = changeCount;
+    const local = await db.snapshot();
+    let fileId = state.sync.fileId || await sync.findFile(token);
+    let remote = fileId ? await sync.download(token, fileId) : null;
+    if (fileId && !remote) {
+      // O arquivo sumiu do Drive (foi apagado): procura outro ou cria de novo.
+      fileId = await sync.findFile(token);
+      remote = fileId ? await sync.download(token, fileId) : null;
+    }
+    const { merged, localChanged, remoteChanged } = sync.mergeSnapshots(local, remote);
+    if (changeCount !== before) { syncAgain = true; return; } // mexeram nos dados: tenta de novo
+    if (localChanged) await db.applySnapshot(merged);
+    if (remoteChanged || !fileId) fileId = await sync.upload(token, fileId, merged);
+    state.sync.fileId = fileId;
+    state.sync.lastAt = Date.now();
+    await db.setSetting('syncFileId', fileId);
+    await db.setSetting('syncLastAt', state.sync.lastAt);
+    if (localChanged) {
+      await load();
+      if ($('#sheet').hidden) render();
+      toast('Dados atualizados do Google Drive');
+    }
+    setSyncStatus('ok');
+    if (interactive && !localChanged) toast('Sincronizado');
+  } catch (err) {
+    if (err instanceof sync.AuthError) {
+      forgetToken();
+      setSyncStatus('needs-auth');
+      if (interactive) toast(err.message);
+    } else {
+      console.warn('Sync:', err);
+      setSyncStatus('error', navigator.onLine ? (err.message || 'erro desconhecido') : 'sem internet');
+    }
+  } finally {
+    syncRunning = false;
+    if (syncAgain) { syncAgain = false; scheduleSync(1500); }
+  }
+}
+
+function scheduleSync(delay = 3000) {
+  if (!state.sync.enabled) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => runSync(), delay);
+}
+
+function setupSync() {
+  db.onChange(() => { changeCount += 1; scheduleSync(); });
+  window.addEventListener('online', () => scheduleSync(500));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - state.sync.lastAt > 60000) scheduleSync(500);
+  });
+  if (state.sync.enabled) { sync.preload(); runSync(); }
+}
+
+async function connectSync() {
+  try {
+    const t = await sync.requestToken(GOOGLE_CLIENT_ID, { consent: true });
+    saveToken(t);
+    const email = await sync.userEmail(t.token);
+    state.sync.enabled = true;
+    state.sync.email = email;
+    state.sync.fileId = null;
+    await db.setSetting('syncEnabled', true);
+    await db.setSetting('syncEmail', email);
+    closeSheet();
+    await runSync({ interactive: true });
+  } catch (err) {
+    const box = $('#sync-errors');
+    if (box) box.textContent = err.message || 'Não foi possível conectar.';
+  }
+}
+
+async function disconnectSync({ deleteRemote = false } = {}) {
+  const token = storedToken();
+  if (deleteRemote) {
+    try {
+      const t = token || await getToken(true);
+      const id = state.sync.fileId || await sync.findFile(t);
+      if (id) await sync.deleteFile(t, id);
+    } catch (err) {
+      alert(`Não foi possível apagar do Drive: ${err.message}`);
+      return;
+    }
+  }
+  if (token) sync.revokeToken(token);
+  forgetToken();
+  Object.assign(state.sync, { enabled: false, email: '', fileId: null, lastAt: 0, status: 'off', error: '' });
+  for (const key of ['syncEnabled', 'syncEmail', 'syncFileId', 'syncLastAt']) await db.setSetting(key, null);
+  closeSheet(); render();
+  toast(deleteRemote ? 'Cópia do Drive apagada e sincronização desligada' : 'Sincronização desligada');
+}
+
+function openSyncSheet() {
+  const s = state.sync;
+  if (GOOGLE_CLIENT_ID) sync.preload();
+  if (!GOOGLE_CLIENT_ID) {
+    openSheet('Sincronizar com o Google Drive', `
+      <p>A sincronização ainda não foi configurada neste app.</p>
+      <p class="muted small">Falta o código do Google (ID do cliente OAuth) no arquivo <code>js/config.js</code>.</p>
+      <button class="btn secondary" type="button" data-close>Fechar</button>`);
+    return;
+  }
+  if (!s.enabled) {
+    openSheet('Sincronizar com o Google Drive', `<div id="sync-sheet">
+      <p>Entre com sua conta Google para ver os mesmos dados no celular e no computador.</p>
+      <ul class="small muted sync-list">
+        <li>Os dados ficam numa pasta escondida do <strong>seu</strong> Google Drive, que só este app enxerga.</li>
+        <li>Os dados deste aparelho e os que já estiverem no Drive são <strong>juntados</strong>; nada é apagado.</li>
+        <li>Se o mesmo item for alterado em dois aparelhos, fica a alteração mais recente.</li>
+        <li>O app continua funcionando sem internet e sincroniza quando a conexão voltar.</li>
+      </ul>
+      <div class="errors" id="sync-errors"></div>
+      <button class="btn" type="button" id="sync-connect">Entrar com o Google</button>
+      <button class="btn secondary" type="button" data-close>Agora não</button></div>`);
+    $('#sync-connect').addEventListener('click', connectSync);
+    return;
+  }
+  openSheet('Sincronizar com o Google Drive', `<div id="sync-sheet">
+    <div class="invoice-total sync-box">
+      <div><small>Conta</small><strong>${esc(s.email || '—')}</strong></div>
+      <div><small>Última sincronização</small><strong>${formatDateTime(s.lastAt)}</strong></div>
+    </div>
+    <p class="small muted" id="sync-info">${syncSubtitle()}</p>
+    <p class="small muted">O app sincroniza sozinho ao abrir e depois de cada alteração. Por segurança, o acesso do Google vale cerca de 1 hora: depois disso, aparece um aviso na tela inicial pedindo um toque para sincronizar.</p>
+    <button class="btn" type="button" id="sync-now">Sincronizar agora</button>
+    <button class="btn secondary" type="button" id="sync-off">Desligar neste aparelho</button>
+    <button class="btn danger" type="button" id="sync-delete">Apagar a cópia do Google Drive</button>
+    <p class="muted small">Desligar não apaga nada: os dados continuam neste aparelho e no Drive.</p>
+    <button class="btn secondary" type="button" data-close>Fechar</button></div>`);
+  $('#sync-now').addEventListener('click', () => runSync({ interactive: true }));
+  $('#sync-off').addEventListener('click', () => {
+    if (confirm('Desligar a sincronização neste aparelho? Os dados continuam aqui e no Google Drive.')) disconnectSync();
+  });
+  $('#sync-delete').addEventListener('click', () => {
+    if (confirm('Apagar a cópia dos seus dados que está no Google Drive e desligar a sincronização? Os dados deste aparelho continuam aqui. Outros aparelhos conectados vão enviar a cópia deles de novo na próxima sincronização.')) disconnectSync({ deleteRemote: true });
+  });
+}
+
 // ---- Início -------------------------------------------------------------
 
 async function start() {
@@ -1909,6 +2139,7 @@ async function start() {
     return;
   }
   render();
+  setupSync();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js')
       .then(() => { if (state.reminders.notify) setupBackgroundReminders(); })
