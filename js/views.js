@@ -1,12 +1,12 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=28';
-import { donut, bars, line } from './charts.js?v=28';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=28';
-import { syncReminderQueue } from './files.js?v=28';
-import { goalMini, viewGoals } from './goals-ui.js?v=28';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=28';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=28';
+import * as core from './core.js?v=33';
+import { donut, bars, line } from './charts.js?v=33';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=33';
+import { syncReminderQueue } from './files.js?v=33';
+import { goalMini, viewGoals } from './goals-ui.js?v=33';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=33';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=33';
 
 export const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena' };
 

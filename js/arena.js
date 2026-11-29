@@ -1,12 +1,12 @@
 // Arena: o herói e os chefões (dívidas).
-import * as db from './db.js?v=28';
-import * as core from './core.js?v=28';
-import * as art from './bosses-art.js?v=28';
-import * as hero from './hero.js?v=28';
-import * as heroArt from './hero-art.js?v=28';
-import { openTransactionForm, togglePaid } from './forms.js?v=28';
-import { $, accountOptions, centsToInput, closeSheet, esc, openSheet, state, toast } from './ui.js?v=28';
-import { render, txRow } from './views.js?v=28';
+import * as db from './db.js?v=33';
+import * as core from './core.js?v=33';
+import * as art from './bosses-art.js?v=33';
+import * as hero from './hero.js?v=33';
+import * as heroArt from './hero-art.js?v=33';
+import { openTransactionForm, togglePaid } from './forms.js?v=33';
+import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, state, toast } from './ui.js?v=33';
+import { render, txRow } from './views.js?v=33';
 
 // ---- Herói --------------------------------------------------------------
 
@@ -326,7 +326,7 @@ export function openDebtForm(existing, preset = {}) {
       <button class="btn secondary" type="button" data-close>Cancelar</button>
     </form>`);
   const form = $('#debt-form');
-  if (!existing) setTimeout(() => $('#b-name').focus(), 60);
+  if (!existing) focusSoon('#b-name');
 
   // Modelo do chefão: sugerido pelo tipo até a pessoa escolher um.
   let model = debt.model || null;

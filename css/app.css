@@ -7,7 +7,8 @@
   --line: #dde2ee;
   --primary: #1f3a8a;
   --primary-ink: #ffffff;
-  --income: #1d8a5a;
+  --income: #17784d; /* contraste 5:1 no branco (#1d8a5a ficava em 4,3) */
+  --on-color: #ffffff; /* texto sobre botão verde/vermelho cheio */
   --expense: #c63d52;
   --warn: #b7791f;
   --radius: 16px;
@@ -31,6 +32,7 @@
     --primary: #6f8cff;
     --primary-ink: #0d1424;
     --income: #4cc58d;
+    --on-color: #0d1424;
     --expense: #ff7a8d;
     --warn: #f2b84b;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
@@ -47,6 +49,7 @@
   --primary: #6f8cff;
   --primary-ink: #0d1424;
   --income: #4cc58d;
+  --on-color: #0d1424;
   --expense: #ff7a8d;
   --warn: #f2b84b;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
@@ -107,7 +110,7 @@ main {
 .hero .label { opacity: .85; font-size: .85rem; }
 .hero .big { font-size: 2rem; font-weight: 700; letter-spacing: -.02em; margin: 2px 0 14px; }
 .hero .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.hero .split div { background: rgba(255, 255, 255, .14); border-radius: 12px; padding: 10px 12px; }
+.hero .split div { background: rgba(255, 255, 255, .14); border-radius: 12px; padding: 10px 12px; min-width: 0; }
 .hero .split small { display: block; opacity: .85; font-size: .78rem; }
 .hero .split strong { font-size: 1.05rem; }
 
@@ -143,24 +146,32 @@ main {
 .amt { font-weight: 650; white-space: nowrap; }
 .amt.transfer { color: var(--muted); }
 .tag {
-  font-style: normal; font-size: .7rem; font-weight: 600; color: var(--muted);
+  font-style: normal; font-size: .75rem; font-weight: 600; color: var(--muted);
   background: var(--surface-2); border-radius: 6px; padding: 1px 6px; margin-left: 4px; vertical-align: 1px;
 }
+/* Botão de pago/pendente: o círculo visível tem 26px, mas a área de toque
+   tem 44px (era fácil errar o toque e abrir a edição no celular). */
 .pay-btn {
-  flex: none; width: 26px; height: 26px; margin: 0 14px 0 4px; border-radius: 50%;
-  border: 2px solid var(--line); background: none; color: #fff; font-size: .8rem; font-weight: 700;
-  display: grid; place-items: center; padding: 0;
+  flex: none; position: relative; isolation: isolate; width: 44px; height: 44px; margin: 0 5px 0 -5px;
+  border: 0; background: none; color: var(--on-color); font-size: .8rem; font-weight: 700;
+  display: grid; place-items: center; padding: 0; border-radius: 50%; cursor: pointer;
 }
-.pay-btn.on { background: var(--income); border-color: var(--income); }
+.pay-btn::before {
+  content: ''; position: absolute; inset: 9px; z-index: -1; border-radius: 50%;
+  border: 2px solid var(--line); background: none;
+}
+.pay-btn.on::before { background: var(--income); border-color: var(--income); }
+.pay-btn.card-mark::before { display: none; }
 .tx.pending .amt { opacity: .7; }
-.tx.pending .pay-btn { border-color: var(--warn); }
+.tx.pending .pay-btn::before { border-color: var(--warn); }
 
 /* Resumo rápido (previsto / a receber / a pagar) */
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px; }
-.stats > * { border: 0; background: none; text-align: left; padding: 4px 6px; border-radius: 10px; }
+.stats > * { border: 0; background: none; text-align: left; padding: 4px 6px; border-radius: 10px; min-width: 0; }
 .stats button:active { background: var(--surface-2); }
-.stats small { display: block; font-size: .72rem; color: var(--muted); }
-.stats strong { font-size: .95rem; white-space: nowrap; }
+.stats small { display: block; font-size: .75rem; color: var(--muted); }
+/* Com texto grande em tela estreita, o valor quebra em vez de passar da borda. */
+.stats strong { font-size: .95rem; display: block; white-space: normal; }
 
 /* Contas */
 .card.account { width: 100%; padding: 14px 16px; margin-bottom: 10px; }
@@ -171,7 +182,7 @@ main {
 .invest-tile .ico { font-size: 1.5rem; }
 .invest-tile .info { flex: 1; display: flex; flex-direction: column; }
 .invest-tile .yield { display: flex; flex-direction: column; align-items: flex-end; }
-.invest-tile small { font-size: .72rem; }
+.invest-tile small { font-size: .75rem; }
 .inv-row { display: flex; gap: 8px; }
 .inv-row input { flex: 1; min-width: 0; }
 .inv-row .btn { width: auto; margin: 0; padding-inline: 18px; }
@@ -189,13 +200,15 @@ main {
 .pay-btn.card-mark { border: 0; font-size: .9rem; filter: grayscale(.3); opacity: .7; }
 .invoice-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; margin-bottom: 14px; }
 .invoice-nav strong { display: block; }
-.badge { display: inline-block; margin-top: 4px; font-size: .72rem; font-weight: 650; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+.badge { display: inline-block; margin-top: 4px; font-size: .75rem; font-weight: 650; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
 .badge.warn { color: var(--warn); }
 .badge.income { color: var(--income); }
 .badge.expense { color: var(--expense); }
 .invoice-total { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; background: var(--surface-2); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
-.invoice-total small { display: block; font-size: .72rem; color: var(--muted); }
-.invoice-total strong { font-size: .95rem; white-space: nowrap; }
+.invoice-total small { display: block; font-size: .75rem; color: var(--muted); }
+/* Com texto grande, o valor quebra a linha em vez de passar da borda. */
+.invoice-total > div { min-width: 0; }
+.invoice-total strong { font-size: .95rem; overflow-wrap: anywhere; }
 .invoice-total div:first-child strong { font-size: 1.15rem; }
 
 /* Busca e filtros */
@@ -234,7 +247,7 @@ main {
 .plan-result .row-between { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .plan-result .row-between strong { font-size: .95rem; margin: 0; }
 .plan-result .bar { margin-bottom: 6px; }
-.limit-row label small { display: block; font-size: .72rem; }
+.limit-row label small { display: block; font-size: .75rem; }
 .choice {
   display: flex; gap: 12px; align-items: flex-start; padding: 14px; margin-bottom: 10px;
   border: 1px solid var(--line); border-radius: 14px; cursor: pointer;
@@ -248,7 +261,13 @@ main {
 .colors button { width: 32px; height: 32px; border-radius: 50%; border: 3px solid transparent; }
 .colors button.on { border-color: var(--text); }
 
-.filters { display: flex; gap: 8px; margin: 0 -16px 14px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+/* Em tela estreita os filtros passam da borda: o esmaecido na direita mostra
+   que dá para arrastar para o lado. */
+.filters {
+  display: flex; gap: 8px; margin: 0 -16px 14px; padding: 0 40px 0 16px; overflow-x: auto; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
 .filters::-webkit-scrollbar { display: none; }
 .chip {
   border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
@@ -285,7 +304,7 @@ main {
 }
 .chart-key .k-income { color: var(--income); }
 .chart-key .k-expense { color: var(--expense); }
-svg text { fill: var(--muted); font-size: 11px; }
+svg text { fill: var(--muted); font-size: 12px; }
 
 /* ---- Formulários ---- */
 .field { margin-bottom: 14px; }
@@ -295,12 +314,16 @@ input[type="text"], input[type="date"], input[type="number"], input[inputmode], 
   border: 1px solid var(--line); background: var(--surface-2); outline: none;
 }
 input:focus, select:focus { border-color: var(--primary); }
+/* Foco bem visível para quem usa teclado (o mouse e o toque não mostram). */
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+#sheet-title:focus { outline: none; }
 .amount-input { font-size: 1.6rem; font-weight: 700; text-align: center; }
 
 .segmented { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2); border-radius: 12px; padding: 4px; }
-.segmented button { border: 0; background: none; border-radius: 9px; padding: 9px; font-weight: 600; color: var(--muted); }
-.segmented button.on.expense-on { background: var(--expense); color: #fff; }
-.segmented button.on.income-on { background: var(--income); color: #fff; }
+.segmented button { border: 0; background: none; border-radius: 9px; padding: 9px; font-weight: 600; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.segmented button.on.expense-on { background: var(--expense); color: var(--on-color); }
+.segmented button.on.income-on { background: var(--income); color: var(--on-color); }
 .segmented button.on.transfer-on { background: var(--primary); color: var(--primary-ink); }
 .segmented.three { grid-template-columns: 1fr 1fr 1.25fr; }
 .segmented.three button { padding: 9px 4px; font-size: .88rem; }
@@ -355,7 +378,8 @@ input:focus, select:focus { border-color: var(--primary); }
   background: var(--surface); border-top: 1px solid var(--line);
 }
 .tabbar button {
-  border: 0; background: none; padding: 6px 0; font-size: .68rem; color: var(--muted); min-width: 0;
+  /* 12px; só encolhe em tela bem estreita (320px), onde "Lançamentos" não caberia. */
+  border: 0; background: none; padding: 6px 0; font-size: clamp(.68rem, 3.4vw, .75rem); color: var(--muted); min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
@@ -387,7 +411,7 @@ input:focus, select:focus { border-color: var(--primary); }
 /* ---- Fase 5 ---- */
 .segmented.four { grid-template-columns: repeat(4, 1fr); }
 .segmented.four button { padding: 9px 2px; font-size: .84rem; }
-.tx-tags { color: var(--primary); }
+.tx-tags { color: var(--primary); overflow-wrap: anywhere; }
 .tag-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .warn-text { color: var(--warn); }
 button.report-row, button.goal-mini {
@@ -401,7 +425,7 @@ button.report-row .ico { color: var(--primary); font-weight: 700; background: va
 /* Calendário */
 .calendar { padding: 10px 8px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 4px; }
-.cal-head span { text-align: center; font-size: .72rem; color: var(--muted); font-weight: 600; padding: 2px 0; }
+.cal-head span { text-align: center; font-size: .75rem; color: var(--muted); font-weight: 600; padding: 2px 0; }
 .cal-cell {
   aspect-ratio: 1 / 1; min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--text);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; font-size: .9rem;
@@ -546,7 +570,7 @@ button.sync-banner { cursor: pointer; }
 .boss-thumb { flex: none; width: 76px; height: 76px; border-radius: 14px; padding: 6px; overflow: hidden; }
 .boss-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .boss-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tier { flex: none; font-size: .68rem; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+.tier { flex: none; font-size: .75rem; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
 .tier-lacaio { background: #e3f4da; color: #2f6b1c; }
 .tier-elite { background: #fde7c7; color: #8a4b00; }
 .tier-chefao { background: #fbd9dd; color: #9c1f33; }
@@ -605,7 +629,7 @@ button.sync-banner { cursor: pointer; }
   display: flex; flex-direction: column; align-items: center; color: var(--muted); font: inherit; cursor: pointer;
 }
 .model-grid button .boss-art { width: 54px; height: 54px; }
-.model-grid button small { font-size: .66rem; }
+.model-grid button small { font-size: .75rem; }
 .model-grid button.on { border-color: var(--primary); color: var(--text); background: var(--surface-2); }
 
 /* Arena vazia, troféus e vitória */
@@ -616,7 +640,7 @@ button.sync-banner { cursor: pointer; }
 .trophy { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 8px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .trophy .boss-thumb { width: 64px; height: 64px; }
 .trophy strong { font-size: .82rem; line-height: 1.2; }
-.trophy small { color: var(--muted); font-size: .72rem; }
+.trophy small { color: var(--muted); font-size: .75rem; }
 .victory { position: relative; text-align: center; overflow: hidden; }
 .victory-stage .boss-fig { width: 140px; height: 140px; }
 .confetti { position: absolute; inset: 0 0 auto; height: 100%; pointer-events: none; z-index: 2; }
@@ -776,7 +800,7 @@ button.sync-banner { cursor: pointer; }
 .hero-info small { font-size: .76rem; }
 .hero-title { display: flex; align-items: center; gap: 6px; }
 .hero-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lvl { flex: none; background: var(--primary); color: var(--primary-ink); border-radius: 99px; padding: 1px 7px; font-weight: 700; font-size: .7rem; }
+.lvl { flex: none; background: var(--primary); color: var(--primary-ink); border-radius: 99px; padding: 1px 7px; font-weight: 700; font-size: .75rem; }
 .hero-warn { color: var(--warn); }
 .xp-bar { display: block; height: 6px; border-radius: 99px; background: var(--hp-lost); overflow: hidden; margin: 3px 0 1px; }
 .xp-bar > span { display: block; height: 100%; background: linear-gradient(90deg, #6f8cff, #a67ce0); border-radius: 99px; }
@@ -793,13 +817,13 @@ button.sync-banner { cursor: pointer; }
   border: 2px solid var(--line); background: var(--surface); color: inherit; font: inherit; cursor: pointer; text-align: center;
 }
 .hero-grid button .hero-art { width: 84px; height: 84px; }
-.hero-grid button small { color: var(--muted); font-size: .72rem; line-height: 1.2; }
+.hero-grid button small { color: var(--muted); font-size: .75rem; line-height: 1.2; }
 .hero-grid button.on { border-color: var(--primary); background: var(--surface-2); }
 .hero-grid.compact { grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .hero-grid.compact button { padding: 4px 2px 6px; }
 .hero-grid.compact button .hero-art { width: 56px; height: 56px; }
 .hero-grid.compact button small { display: none; }
-.hero-grid.compact button strong { font-size: .72rem; }
+.hero-grid.compact button strong { font-size: .75rem; }
 .hero-grid button:not(.on) .hero-art * { animation: none !important; }
 
 .hero-stage { padding-bottom: 6px; }

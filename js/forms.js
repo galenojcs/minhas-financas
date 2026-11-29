@@ -1,9 +1,9 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=28';
-import * as core from './core.js?v=28';
-import { afterHit, openDebtForm } from './arena.js?v=28';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, openSheet, PAID_LABEL, planFor, state, toast } from './ui.js?v=28';
-import { render, txRow } from './views.js?v=28';
+import * as db from './db.js?v=33';
+import * as core from './core.js?v=33';
+import { afterHit, openDebtForm } from './arena.js?v=33';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, focusSoon, openSheet, PAID_LABEL, planFor, state, toast } from './ui.js?v=33';
+import { render, txRow } from './views.js?v=33';
 
 export function openTransactionForm(existing, preset = {}) {
   if (existing?.type === 'invoice') return openInvoicePaymentDetail(existing);
@@ -176,7 +176,7 @@ export function openTransactionForm(existing, preset = {}) {
   }
 
   refreshType();
-  if (!existing) setTimeout(() => $('#f-amount').focus(), 60);
+  if (!existing) focusSoon('#f-amount');
 
   formEl.addEventListener('input', (e) => {
     if (['f-amount', 'f-count', 'f-repeat'].includes(e.target.id)) refreshRepeat();
@@ -336,7 +336,7 @@ export function openAccountForm(existing, preset = {}) {
     </form>`);
 
   const formEl = $('#acc-form');
-  if (!existing) setTimeout(() => $('#a-name').focus(), 60);
+  if (!existing) focusSoon('#a-name');
 
   $('#a-invest').addEventListener('change', (e) => {
     $('#a-initial-label').textContent = e.target.checked ? 'Quanto já tinha investido aqui (R$)' : 'Saldo inicial (R$)';
@@ -504,7 +504,7 @@ export function openCardForm(existing) {
     </form>`);
 
   const formEl = $('#card-form');
-  if (!existing) setTimeout(() => $('#k-name').focus(), 60);
+  if (!existing) focusSoon('#k-name');
 
   formEl.addEventListener('click', async (e) => {
     const color = e.target.closest('[data-color]');

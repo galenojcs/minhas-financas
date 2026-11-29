@@ -1,6 +1,6 @@
 // Estado do app e peças de interface usadas por todas as telas
 // (painel inferior, aviso rápido, formatação).
-import * as core from './core.js?v=28';
+import * as core from './core.js?v=33';
 
 export const $ = (sel) => document.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,21 +48,42 @@ export function emptyState(emoji, text) {
   return `<div class="empty"><span class="emoji">${emoji}</span>${text}</div>`;
 }
 
+// Com o painel aberto, o resto da tela fica "inerte": a tecla Tab e o leitor
+// de tela não passam mais pelo que está atrás dele.
+const BEHIND_SHEET = ['.topbar', '#view', '#add-btn', '.tabbar'];
+const setBehindInert = (on) => BEHIND_SHEET.forEach((sel) => { const el = document.querySelector(sel); if (el) el.inert = on; });
+
 export let lastFocus = null;
 export function openSheet(title, html) {
-  if ($('#sheet').hidden) lastFocus = document.activeElement;
+  const wasClosed = $('#sheet').hidden;
+  if (wasClosed) lastFocus = document.activeElement;
   $('#sheet-title').textContent = title;
   $('#sheet-body').innerHTML = html;
   $('#sheet').hidden = false;
   $('#sheet-backdrop').hidden = false;
   $('#sheet').scrollTop = 0;
   document.body.style.overflow = 'hidden';
+  setBehindInert(true);
+  // O foco entra no painel (pelo título); formulários podem levá-lo depois ao primeiro campo.
+  const heading = $('#sheet-title');
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
 }
 export function closeSheet() {
   $('#sheet').hidden = true;
   $('#sheet-backdrop').hidden = true;
   document.body.style.overflow = '';
+  setBehindInert(false);
   lastFocus?.focus?.();
+}
+
+// Põe o cursor num campo do painel um instante depois de abrir (a animação
+// precisa começar). Se o painel já fechou, não faz nada (antes dava erro).
+export function focusSoon(selector) {
+  setTimeout(() => {
+    const el = document.querySelector(selector);
+    if (el && !$('#sheet').hidden && $('#sheet').contains(el)) el.focus();
+  }, 60);
 }
 
 export function toast(msg) {

@@ -1,8 +1,8 @@
 // Tela e formulários dos objetivos.
-import * as db from './db.js?v=28';
-import * as core from './core.js?v=28';
-import { $, centsToInput, closeSheet, emptyState, esc, openSheet, state, toast } from './ui.js?v=28';
-import { render } from './views.js?v=28';
+import * as db from './db.js?v=33';
+import * as core from './core.js?v=33';
+import { $, centsToInput, closeSheet, emptyState, esc, focusSoon, openSheet, state, toast } from './ui.js?v=33';
+import { render } from './views.js?v=33';
 
 export function goalSubtitle(g, p) {
   if (p.status === 'done') return '🎉 Objetivo alcançado!';
@@ -88,7 +88,7 @@ export function openGoalForm(existing) {
       <button class="btn secondary" type="button" data-close>Cancelar</button>
     </form>`);
   const formEl = $('#goal-form');
-  if (!existing) setTimeout(() => $('#g-name').focus(), 60);
+  if (!existing) focusSoon('#g-name');
 
   // Mostra quanto precisa guardar por mês enquanto a pessoa digita.
   const hint = () => {
