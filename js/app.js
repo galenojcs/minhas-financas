@@ -1,11 +1,11 @@
 // Telas e navegação. Usa db.js (dados) e core.js (regras).
-import * as db from './db.js?v=12';
-import * as core from './core.js?v=12';
-import { donut, bars, line } from './charts.js?v=12';
-import * as statement from './statement.js?v=12';
-import * as sync from './sync.js?v=12';
-import { GOOGLE_CLIENT_ID } from './config.js?v=12';
-import * as art from './bosses-art.js?v=12';
+import * as db from './db.js?v=13';
+import * as core from './core.js?v=13';
+import { donut, bars, line } from './charts.js?v=13';
+import * as statement from './statement.js?v=13';
+import * as sync from './sync.js?v=13';
+import { GOOGLE_CLIENT_ID } from './config.js?v=13';
+import * as art from './bosses-art.js?v=13';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1882,7 +1882,7 @@ function openBossSheet(id) {
   openSheet(debt.name, `<div id="boss-sheet" class="boss-sheet">
     <div class="boss-stage" style="${lairStyle(model)}">
       <span class="tier tier-${s.tier.key}">${s.tier.label} · ${esc(core.DEBT_KINDS[debt.kind]?.label || '')}</span>
-      <div class="boss-fig" id="boss-fig">${art.bossSvg(model, phase, { label: art.BOSS_MODELS[model].name })}</div>
+      <div class="boss-fig ${s.defeated ? '' : `move-${art.BOSS_MODELS[model].motion}`}" id="boss-fig">${art.bossSvg(model, phase, { label: art.BOSS_MODELS[model].name })}</div>
       <p class="boss-taunt">“${esc(core.bossTaunt(debt.id, s.defeated ? core.bossPhase(0, 1) : s.phase))}”</p>
     </div>
     ${segBar(s)}
