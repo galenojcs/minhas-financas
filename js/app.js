@@ -1,14 +1,14 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
-import * as db from './db.js?v=18';
-import * as core from './core.js?v=18';
-import { GOOGLE_CLIENT_ID } from './config.js?v=18';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=18';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=18';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=18';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=18';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=18';
-import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=18';
-import { listResultsHtml, openListFilters, render } from './views.js?v=18';
+import * as db from './db.js?v=19';
+import * as core from './core.js?v=19';
+import { GOOGLE_CLIENT_ID } from './config.js?v=19';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=19';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=19';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=19';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=19';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=19';
+import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=19';
+import { listResultsHtml, openListFilters, render } from './views.js?v=19';
 
 // ---- Carregar dados -----------------------------------------------------
 
@@ -114,7 +114,10 @@ export function bind() {
     const edit = e.target.closest('[data-edit]');
     if (edit) return openTransactionForm(state.transactions.find((t) => t.id === edit.dataset.edit));
     const acc = e.target.closest('[data-account]');
-    if (acc) return openAccountForm(state.accounts.find((a) => a.id === acc.dataset.account));
+    if (acc) {
+      const account = state.accounts.find((a) => a.id === acc.dataset.account);
+      return core.isInvestment(account) ? openInvestmentSheet(account) : openAccountForm(account);
+    }
     const card = e.target.closest('[data-card]');
     if (card) return openCardSheet(card.dataset.card, card.dataset.invoice);
     const go = e.target.closest('[data-go]');
@@ -155,6 +158,7 @@ export function bind() {
     if (!a) return;
     switch (a.dataset.action) {
       case 'new-account': return openAccountForm();
+      case 'new-investment': return openAccountForm(null, { kind: 'investment', icon: '📈' });
       case 'new-transfer': return openTransactionForm(null, { type: 'transfer' });
       case 'new-card': return openCardForm();
       case 'list-filters': return openListFilters();

@@ -1,12 +1,13 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=18';
-import * as core from './core.js?v=18';
-import { afterHit, openDebtForm } from './arena.js?v=18';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, openSheet, PAID_LABEL, planFor, state, toast } from './ui.js?v=18';
-import { render, txRow } from './views.js?v=18';
+import * as db from './db.js?v=19';
+import * as core from './core.js?v=19';
+import { afterHit, openDebtForm } from './arena.js?v=19';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, openSheet, PAID_LABEL, planFor, state, toast } from './ui.js?v=19';
+import { render, txRow } from './views.js?v=19';
 
 export function openTransactionForm(existing, preset = {}) {
   if (existing?.type === 'invoice') return openInvoicePaymentDetail(existing);
+  if (existing?.type === 'yield') return openYieldDetail(existing);
   const today = core.todayISO();
   const defaultDate = state.month === core.monthKey(today) ? today : `${state.month}-01`;
   const form = existing ? { ...existing } : {
@@ -303,20 +304,25 @@ export async function togglePaid(id) {
 
 // ---- Contas -------------------------------------------------------------
 
-export function openAccountForm(existing) {
+export function openAccountForm(existing, preset = {}) {
   const acc = existing ? { ...existing } : {
     name: '', icon: '🏦', initialBalance: 0,
-    color: core.ACCOUNT_COLORS[state.accounts.length % core.ACCOUNT_COLORS.length],
+    color: core.ACCOUNT_COLORS[state.accounts.length % core.ACCOUNT_COLORS.length], ...preset,
   };
+  const invest = core.isInvestment(acc);
   const used = existing ? state.transactions.filter((t) => t.accountId === existing.id || t.toAccountId === existing.id).length : 0;
-  openSheet(existing ? 'Editar conta' : 'Nova conta', `
+  openSheet(existing ? (invest ? 'Editar investimento' : 'Editar conta') : (invest ? 'Novo investimento' : 'Nova conta'), `
     <form id="acc-form" novalidate>
       <div class="field" style="display:flex;gap:8px">
         <input id="a-icon" type="text" maxlength="4" value="${esc(acc.icon)}" style="width:64px;text-align:center" aria-label="Emoji">
-        <input id="a-name" type="text" maxlength="30" placeholder="Ex.: Nubank, Itaú, Poupança" value="${esc(acc.name)}" aria-label="Nome da conta"></div>
-      <div class="field"><label for="a-initial">Saldo inicial (R$)</label>
+        <input id="a-name" type="text" maxlength="30" placeholder="${invest ? 'Ex.: Tesouro Selic, CDB Banco X, Corretora' : 'Ex.: Nubank, Itaú, Poupança'}" value="${esc(acc.name)}" aria-label="Nome da conta"></div>
+      <div class="field"><label class="switch"><input type="checkbox" id="a-invest" ${invest ? 'checked' : ''}>
+        <span>📈 É um investimento (Tesouro, CDB, poupança, corretora…)</span></label></div>
+      <div class="field"><label for="a-initial" id="a-initial-label">${invest ? 'Quanto já tinha investido aqui (R$)' : 'Saldo inicial (R$)'}</label>
         <input id="a-initial" inputmode="decimal" placeholder="0,00" value="${acc.initialBalance ? centsToInput(acc.initialBalance) : ''}">
-        <p class="muted small">Quanto havia na conta antes do primeiro lançamento no app. Pode ser negativo (ex.: -150,00).</p></div>
+        <p class="muted small">${invest
+    ? 'O valor investido antes de usar o app. Depois, aplique e resgate pelo painel do investimento e atualize o valor quando render.'
+    : 'Quanto havia na conta antes do primeiro lançamento no app. Pode ser negativo (ex.: -150,00).'}</p></div>
       <div class="field"><label>Cor</label><div class="colors">
         ${core.ACCOUNT_COLORS.map((c) => `<button type="button" data-color="${c}" class="${c === acc.color ? 'on' : ''}" style="background:${c}" aria-label="Cor ${c}"></button>`).join('')}
       </div></div>
@@ -329,6 +335,10 @@ export function openAccountForm(existing) {
 
   const formEl = $('#acc-form');
   if (!existing) setTimeout(() => $('#a-name').focus(), 60);
+
+  $('#a-invest').addEventListener('change', (e) => {
+    $('#a-initial-label').textContent = e.target.checked ? 'Quanto já tinha investido aqui (R$)' : 'Saldo inicial (R$)';
+  });
 
   formEl.addEventListener('click', async (e) => {
     const color = e.target.closest('[data-color]');
@@ -361,11 +371,98 @@ export function openAccountForm(existing) {
       name,
       icon: $('#a-icon').value.trim() || '🏦',
       initialBalance: initial,
+      kind: $('#a-invest').checked ? 'investment' : undefined,
     };
+    if (!record.kind) delete record.kind;
+    if (core.cashAccounts(state.accounts.filter((a) => a.id !== record.id).concat(record)).length === 0) {
+      $('#a-errors').textContent = 'É preciso ter pelo menos uma conta comum (que não seja investimento).'; return;
+    }
     await db.put('accounts', record);
     state.accounts = state.accounts.filter((a) => a.id !== record.id).concat(record)
       .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-    closeSheet(); render(); toast(existing ? 'Conta atualizada' : 'Conta criada');
+    closeSheet(); render(); toast(existing ? 'Conta atualizada' : record.kind ? 'Investimento criado' : 'Conta criada');
+  });
+}
+
+// ---- Investimentos -------------------------------------------------------
+
+// Painel de um investimento: quanto vale, quanto rendeu e as ações
+// (aplicar, resgatar, atualizar o valor).
+export function openInvestmentSheet(account) {
+  const s = core.investmentSummary(account, state.transactions);
+  const signed = (v) => `${v < 0 ? '−' : '+'} ${core.formatMoney(Math.abs(v))}`;
+  const firstCash = core.cashAccounts(state.accounts)[0]?.id;
+  const history = core.sortByDateDesc(state.transactions.filter((t) => t.accountId === account.id || t.toAccountId === account.id)).slice(0, 12);
+  const pct = s.applied > 0 ? Math.round((s.yieldTotal / s.applied) * 1000) / 10 : null;
+  openSheet(`${account.icon} ${account.name}`, `<div id="invest-sheet">
+    <section class="hero invest-hero">
+      <div class="label">Vale hoje</div>
+      <div class="big">${core.formatMoney(s.balance)}</div>
+      <div class="split">
+        <div><small>Você colocou</small><strong>${core.formatMoney(s.applied)}</strong></div>
+        <div><small>Rendeu no total</small><strong>${signed(s.yieldTotal)}${pct !== null ? ` <small>(${String(pct).replace('.', ',')}%)</small>` : ''}</strong></div>
+      </div>
+    </section>
+    <form id="inv-update" class="card" novalidate>
+      <label for="inv-value"><strong>Atualizar o valor</strong></label>
+      <p class="muted small" style="margin:2px 0 8px">Veja no app do banco ou da corretora quanto vale hoje. A diferença vira rendimento (não conta como receita do mês).</p>
+      <div class="inv-row"><input id="inv-value" inputmode="decimal" placeholder="${centsToInput(s.balance) || '0,00'}" aria-label="Quanto vale hoje">
+        <button class="btn" type="submit">Salvar</button></div>
+      <div class="errors" id="inv-errors"></div>
+    </form>
+    <div class="invest-actions">
+      <button class="btn" type="button" data-invest="apply">📈 Aplicar</button>
+      <button class="btn secondary" type="button" data-invest="redeem">💰 Resgatar</button>
+    </div>
+    ${history.length ? `<h3 class="section-title">Movimentos</h3><div class="tx-list flat">${history.map(txRow).join('')}</div>` : ''}
+    <button class="btn secondary" type="button" data-invest="edit">Editar investimento</button></div>`);
+
+  $('#inv-update').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = $('#inv-value').value.trim();
+    const value = core.parseAmount(raw);
+    if (!raw || !Number.isFinite(value) || value < 0) { $('#inv-errors').textContent = 'Informe quanto o investimento vale hoje.'; return; }
+    const entry = core.yieldEntry(account, state.transactions, value);
+    if (!entry) { $('#inv-errors').textContent = 'O valor é o mesmo de antes: nada mudou.'; return; }
+    const record = { ...entry, id: core.uid(), createdAt: Date.now() };
+    await db.put('transactions', record);
+    state.transactions = state.transactions.concat(record);
+    closeSheet(); render();
+    toast(record.amount > 0 ? `📈 Rendeu ${core.formatMoney(record.amount)}` : `📉 Caiu ${core.formatMoney(-record.amount)}`);
+  });
+
+  $('#invest-sheet').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-invest]');
+    if (b) {
+      if (b.dataset.invest === 'apply') return openTransactionForm(null, { type: 'transfer', accountId: firstCash, toAccountId: account.id, description: 'Aplicação' });
+      if (b.dataset.invest === 'redeem') return openTransactionForm(null, { type: 'transfer', accountId: account.id, toAccountId: firstCash, description: 'Resgate' });
+      if (b.dataset.invest === 'edit') return openAccountForm(account);
+    }
+    const edit = e.target.closest('[data-edit]');
+    if (edit) return openTransactionForm(state.transactions.find((t) => t.id === edit.dataset.edit));
+    const toggle = e.target.closest('[data-toggle]');
+    if (toggle) { togglePaid(toggle.dataset.toggle); closeSheet(); }
+  });
+}
+
+// Detalhe de um rendimento: só dá para ver e excluir (para corrigir,
+// exclua e atualize o valor de novo).
+function openYieldDetail(t) {
+  const acc = state.accounts.find((a) => a.id === t.accountId);
+  openSheet(t.amount >= 0 ? '📈 Rendimento' : '📉 Desvalorização', `
+    <section class="card yield-detail">
+      <div class="row-between"><span class="muted">Investimento</span><strong>${esc(acc ? `${acc.icon} ${acc.name}` : 'Conta removida')}</strong></div>
+      <div class="row-between"><span class="muted">Data</span><strong>${core.formatDate(t.date)}</strong></div>
+      <div class="row-between"><span class="muted">Valor</span><strong class="${t.amount < 0 ? 'expense' : 'income'}">${t.amount < 0 ? '−' : '+'} ${core.formatMoney(Math.abs(t.amount))}</strong></div>
+    </section>
+    <p class="muted small">Rendimento não conta como receita do mês: é o investimento mudando de valor. Para corrigir, exclua e atualize o valor de novo.</p>
+    <button class="btn danger" type="button" id="y-delete">Excluir</button>
+    <button class="btn secondary" type="button" data-close>Fechar</button>`);
+  $('#y-delete').addEventListener('click', async () => {
+    if (!confirm('Excluir este rendimento?')) return;
+    await db.remove('transactions', t.id);
+    state.transactions = state.transactions.filter((x) => x.id !== t.id);
+    closeSheet(); render(); toast('Rendimento excluído');
   });
 }
 

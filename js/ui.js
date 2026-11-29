@@ -1,6 +1,6 @@
 // Estado do app e peças de interface usadas por todas as telas
 // (painel inferior, aviso rápido, formatação).
-import * as core from './core.js?v=18';
+import * as core from './core.js?v=19';
 
 export const $ = (sel) => document.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,7 +79,7 @@ export function centsToInput(cents) {
 export const accountOptions = (selected) => state.accounts.map((a) =>
   `<option value="${esc(a.id)}" ${a.id === selected ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('');
 
-export const PAID_LABEL = { expense: 'Já foi pago', income: 'Já foi recebido', transfer: 'Já foi feita' };
+export const PAID_LABEL = { expense: 'Já foi pago', income: 'Já foi recebido', transfer: 'Já foi feita', yield: 'Já aconteceu' };
 
 // ---- Formulário de lançamento ------------------------------------------
 

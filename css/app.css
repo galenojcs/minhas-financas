@@ -165,6 +165,20 @@ main {
 /* Contas */
 .card.account { width: 100%; padding: 14px 16px; margin-bottom: 10px; }
 .card.account .info > span { white-space: normal; }
+
+/* Investimentos */
+.invest-tile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; margin-bottom: 14px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.invest-tile .ico { font-size: 1.5rem; }
+.invest-tile .info { flex: 1; display: flex; flex-direction: column; }
+.invest-tile .yield { display: flex; flex-direction: column; align-items: flex-end; }
+.invest-tile small { font-size: .72rem; }
+.inv-row { display: flex; gap: 8px; }
+.inv-row input { flex: 1; min-width: 0; }
+.inv-row .btn { width: auto; margin: 0; padding-inline: 18px; }
+.invest-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.invest-actions .btn { margin: 0; }
+#invest-sheet > .btn.secondary:last-child { margin-top: 14px; }
+.yield-detail .row-between { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
 .section-title { font-size: .85rem; font-weight: 650; color: var(--muted); margin: 18px 4px 10px; }
 .card.hint { font-size: .9rem; padding: 12px 14px; }
 

@@ -266,6 +266,47 @@ test('junção: exclusão vence se for mais nova', () => {
   eq(merged.deleted.map((t) => t.id).sort(), ['w', 'z'], 'exclusões com mais de 1 ano somem');
 });
 
+// ---- Investimentos ------------------------------------------------------
+
+const cash = { id: 'a', name: 'Conta', initialBalance: 100000 };
+const cdb = { id: 'i', name: 'CDB', kind: 'investment', initialBalance: 50000 };
+const investTxs = () => [
+  tx({ type: 'income', amount: 300000, categoryId: 'cat-salario', date: '2026-03-05' }),
+  tx({ type: 'transfer', amount: 100000, accountId: 'a', toAccountId: 'i', categoryId: null, date: '2026-03-06' }),
+  tx({ type: 'yield', amount: 1500, accountId: 'i', categoryId: null, date: '2026-02-28' }),
+  tx({ type: 'yield', amount: 2300, accountId: 'i', categoryId: null, date: '2026-03-31' }),
+  tx({ type: 'transfer', amount: 20000, accountId: 'i', toAccountId: 'a', categoryId: null, date: '2026-03-20' }),
+  tx({ type: 'transfer', amount: 99900, accountId: 'a', toAccountId: 'i', categoryId: null, date: '2026-03-25', paid: false }),
+];
+
+test('investimento: aplicar e render não contam como receita nem despesa', () => {
+  const s = core.summarize(investTxs());
+  eq([s.income, s.expense], [300000, 0]);
+});
+
+test('investimento: valor, quanto colocou e quanto rendeu', () => {
+  const s = core.investmentSummary(cdb, investTxs(), '2026-03');
+  eq(s.applied, 50000 + 100000 - 20000, 'colocou (pendente não conta)');
+  eq(s.yieldTotal, 3800, 'rendeu no total');
+  eq(s.yieldMonth, 2300, 'rendeu em março');
+  eq(s.balance, 133800, 'vale hoje');
+});
+
+test('investimento: saldo atual mostra só as contas comuns', () => {
+  const txs = investTxs();
+  eq(core.currentBalance([cash, cdb], txs), 100000 + 300000 - 100000 + 20000);
+  eq(core.investmentsTotal([cash, cdb], txs, '2026-03').balance, 133800);
+});
+
+test('investimento: atualizar o valor gera rendimento ou desvalorização', () => {
+  const txs = investTxs();
+  eq(core.yieldEntry(cdb, txs, 140000, '2026-04-01').amount, 6200, 'subiu');
+  eq(core.yieldEntry(cdb, txs, 130000, '2026-04-01').amount, -3800, 'caiu');
+  eq(core.yieldEntry(cdb, txs, 133800), null, 'igual');
+  eq(core.validateTransaction({ ...core.yieldEntry(cdb, txs, 130000, '2026-04-01') }), [], 'desvalorização é válida');
+  ok(core.validateTransaction({ type: 'yield', amount: 0, date: '2026-04-01', accountId: 'i' }).length, 'zero não vale');
+});
+
 // ---- Resultado ----------------------------------------------------------
 
 const failed = results.filter((r) => !r.ok);

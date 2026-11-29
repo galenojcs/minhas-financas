@@ -1,12 +1,12 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=18';
-import { donut, bars, line } from './charts.js?v=18';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=18';
-import { syncReminderQueue } from './files.js?v=18';
-import { goalMini, viewGoals } from './goals-ui.js?v=18';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=18';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=18';
+import * as core from './core.js?v=19';
+import { donut, bars, line } from './charts.js?v=19';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=19';
+import { syncReminderQueue } from './files.js?v=19';
+import { goalMini, viewGoals } from './goals-ui.js?v=19';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=19';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=19';
 
 export const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena' };
 
@@ -28,8 +28,15 @@ export function txRow(t) {
   let c;
   let where;
   if (t.type === 'transfer') {
-    c = { name: 'Transferência', icon: '🔁', color: '#5b6cf0' };
+    const into = core.isInvestment(accById(t.toAccountId));
+    const out = core.isInvestment(accById(t.accountId));
+    c = into && !out ? { name: 'Aplicação', icon: '📈', color: '#2e9d6a' }
+      : out && !into ? { name: 'Resgate', icon: '💰', color: '#c9a227' }
+        : { name: 'Transferência', icon: '🔁', color: '#5b6cf0' };
     where = `${esc(accById(t.accountId).name)} → ${esc(accById(t.toAccountId).name)}`;
+  } else if (t.type === 'yield') {
+    c = t.amount >= 0 ? { name: 'Rendimento', icon: '📈', color: '#2e9d6a' } : { name: 'Desvalorização', icon: '📉', color: '#e0506b' };
+    where = esc(accById(t.accountId).name);
   } else if (t.type === 'invoice') {
     const card = cardById(t.cardId);
     c = { name: `Fatura ${card.name}`, icon: '💳', color: card.color };
@@ -38,11 +45,13 @@ export function txRow(t) {
     c = catById(t.categoryId);
     where = `${esc(c.name)} · ${onCard ? `${esc(cardById(t.cardId).icon)} ${esc(cardById(t.cardId).name)}` : esc(accById(t.accountId).name)}`;
   }
-  const sign = t.type === 'income' ? '+' : t.type === 'expense' ? '−' : '';
+  const isYield = t.type === 'yield';
+  const sign = t.type === 'income' || (isYield && t.amount > 0) ? '+' : t.type === 'expense' || (isYield && t.amount < 0) ? '−' : '';
+  const amtClass = isYield ? (t.amount < 0 ? 'expense' : 'income') : t.type;
   const series = core.seriesLabel(t);
   // Compras no cartão e pagamentos de fatura não têm "pago/pendente":
   // quem diz isso é a fatura.
-  const togglable = !onCard && t.type !== 'invoice';
+  const togglable = !onCard && t.type !== 'invoice' && !isYield;
   const late = togglable && !t.paid && t.date < core.todayISO();
   const payLabel = t.paid ? 'Marcar como pendente' : (t.type === 'income' ? 'Marcar como recebido' : 'Marcar como pago');
   return `<div class="tx ${togglable && !t.paid ? 'pending' : ''}">
@@ -50,11 +59,11 @@ export function txRow(t) {
       <span class="ico" style="background:${c.color}22">${esc(c.icon)}</span>
       <span class="info"><strong>${esc(t.description || c.name)}${series ? ` <em class="tag">${esc(series)}</em>` : ''}</strong>
         <span>${where} · ${core.formatDate(t.date)}${late ? ` · <b class="expense">${t.type === 'income' ? 'atrasado' : 'vencido'}</b>` : ''}${t.tags?.length ? ` · <span class="tx-tags">${t.tags.map((x) => `#${esc(x)}`).join(' ')}</span>` : ''}</span></span>
-      <span class="amt ${t.type}">${sign} ${core.formatMoney(t.amount)}</span>
+      <span class="amt ${amtClass}">${sign} ${core.formatMoney(Math.abs(t.amount))}</span>
     </button>
     ${togglable
       ? `<button class="pay-btn ${t.paid ? 'on' : ''}" data-toggle="${esc(t.id)}" aria-label="${payLabel}" title="${payLabel}">${t.paid ? '✓' : ''}</button>`
-      : `<span class="pay-btn card-mark" title="${onCard ? 'Compra no cartão' : 'Pagamento de fatura'}" aria-hidden="true">💳</span>`}
+      : `<span class="pay-btn card-mark" title="${isYield ? 'Rendimento' : onCard ? 'Compra no cartão' : 'Pagamento de fatura'}" aria-hidden="true">${isYield ? '📈' : '💳'}</span>`}
   </div>`;
 }
 // Cartãozinho com a fatura atual, limite usado e botão para abrir.
@@ -101,6 +110,7 @@ export function viewHome() {
   // Fatura que já aparece em "Contas a vencer" não se repete em "Faturas a pagar".
   const shownInv = new Set(billInv.map((b) => `${b.invoice.card.id}|${b.invoice.key}`));
   const otherInvoices = invoicesDue.filter((i) => !shownInv.has(`${i.card.id}|${i.key}`));
+  const inv = core.investmentsTotal(state.accounts, state.transactions, state.month);
 
   return `${syncBanner()}
     <section class="hero">
@@ -117,6 +127,13 @@ export function viewHome() {
       <button data-go="list" data-filter-go="pending"><small>A receber</small><strong class="income">${core.formatMoney(pending.income)}</strong></button>
       <button data-go="list" data-filter-go="pending"><small>A pagar</small><strong class="expense">${core.formatMoney(pending.expense)}</strong></button>
     </section>
+
+    ${inv.count ? `<button class="card invest-tile" data-go="accounts">
+      <span class="ico">📈</span>
+      <span class="info"><small class="muted">Investido</small><strong>${core.formatMoney(inv.balance)}</strong></span>
+      <span class="yield"><small class="muted">Rendeu no mês</small>
+        <strong class="${inv.yieldMonth < 0 ? 'expense' : 'income'}">${inv.yieldMonth < 0 ? '−' : '+'} ${core.formatMoney(Math.abs(inv.yieldMonth))}</strong></span>
+    </button>` : ''}
 
     ${bills.length ? `<section class="card"><div class="card-head"><h3>🔔 Contas a vencer</h3>
       <button class="chip" data-go="list" data-mode-go="calendar">Calendário</button></div>
@@ -387,16 +404,22 @@ export function viewAccounts() {
   const forecast = core.forecastByAccount(state.accounts, state.transactions, state.month, state.cards);
   const endLabel = core.formatDate(core.monthEnd(state.month)).slice(0, 5);
   const best = core.bestCardToday(state.cards);
+  const cash = core.cashAccounts(state.accounts);
+  const invest = core.investmentAccounts(state.accounts);
+  const sumOf = (map, list) => list.reduce((s, a) => s + (map.get(a.id) || 0), 0);
+  const inv = core.investmentsTotal(state.accounts, state.transactions, state.month);
+  const signed = (v) => `${v < 0 ? '−' : '+'} ${core.formatMoney(Math.abs(v))}`;
   return `
     <section class="hero">
-      <div class="label">Saldo atual em todas as contas</div>
-      <div class="big">${core.formatMoney(core.totalOf(current))}</div>
+      <div class="label">Saldo atual nas contas</div>
+      <div class="big">${core.formatMoney(sumOf(current, cash))}</div>
       <div class="split">
-        <div><small>Previsto em ${endLabel}</small><strong>${core.formatMoney(core.totalOf(forecast))}</strong></div>
-        <div><small>Contas</small><strong>${state.accounts.length}</strong></div>
+        <div><small>Previsto em ${endLabel}</small><strong>${core.formatMoney(sumOf(forecast, cash))}</strong></div>
+        ${invest.length ? `<div><small>Investido</small><strong>${core.formatMoney(inv.balance)}</strong></div>`
+    : `<div><small>Contas</small><strong>${cash.length}</strong></div>`}
       </div>
     </section>
-    ${state.accounts.map((a) => `
+    ${cash.map((a) => `
       <button class="card account" data-account="${esc(a.id)}">
         <span class="ico" style="background:${a.color}22">${esc(a.icon)}</span>
         <span class="info"><strong>${esc(a.name)}</strong>
@@ -405,6 +428,24 @@ export function viewAccounts() {
       </button>`).join('')}
     <button class="btn" data-action="new-account">Nova conta</button>
     ${state.accounts.length > 1 ? '<button class="btn secondary" data-action="new-transfer">Transferir entre contas</button>' : ''}
+
+    <h3 class="section-title" style="margin-top:26px">📈 Investimentos</h3>
+    ${invest.length ? `<section class="card stats">
+        <div><small>Você colocou</small><strong>${core.formatMoney(inv.applied)}</strong></div>
+        <div><small>Rendeu no mês</small><strong class="${inv.yieldMonth < 0 ? 'expense' : 'income'}">${signed(inv.yieldMonth)}</strong></div>
+        <div><small>Rendeu no total</small><strong class="${inv.yieldTotal < 0 ? 'expense' : 'income'}">${signed(inv.yieldTotal)}</strong></div>
+      </section>
+      ${invest.map((a) => {
+    const s = core.investmentSummary(a, state.transactions, state.month);
+    return `<button class="card account" data-account="${esc(a.id)}">
+        <span class="ico" style="background:${a.color}22">${esc(a.icon)}</span>
+        <span class="info"><strong>${esc(a.name)}</strong>
+          <span class="muted small">Rendeu no mês: <span class="${s.yieldMonth < 0 ? 'expense' : 'income'}">${signed(s.yieldMonth)}</span></span></span>
+        <span class="amt">${core.formatMoney(s.balance)}</span>
+      </button>`;
+  }).join('')}`
+    : `<section class="card">${emptyState('📈', 'Cadastre onde você investe (Tesouro, CDB, poupança, corretora). Aplicar vira transferência, não despesa: o dinheiro só muda de lugar.')}</section>`}
+    <button class="btn" data-action="new-investment">Novo investimento</button>
 
     <h3 class="section-title" style="margin-top:26px">Cartões de crédito</h3>
     ${best && state.cards.length > 1 ? `<div class="card hint">💡 Melhor cartão para comprar hoje: <strong>${esc(best.card.name)}</strong>

@@ -115,15 +115,19 @@ export function addMonthsISO(dateISO, n) {
 // ---- Lançamentos --------------------------------------------------------
 
 // Tipos: 'income' (receita), 'expense' (despesa), 'transfer' (transferência
-// entre contas) e 'invoice' (pagamento de fatura do cartão). Transferências e
-// pagamentos de fatura NÃO contam como receita nem despesa: a despesa já foi
-// contada quando a compra foi feita no cartão.
+// entre contas), 'invoice' (pagamento de fatura do cartão) e 'yield'
+// (rendimento de um investimento: positivo ou negativo). Transferências,
+// pagamentos de fatura e rendimentos NÃO contam como receita nem despesa: a
+// despesa do cartão já foi contada na compra, e aplicar ou resgatar só muda
+// o dinheiro de lugar.
 // Compra no cartão = despesa com cardId (sem accountId): não mexe no saldo
 // das contas até a fatura ser paga.
 export function validateTransaction(t) {
   const errors = [];
-  if (!['income', 'expense', 'transfer', 'invoice'].includes(t.type)) errors.push('Escolha o tipo do lançamento.');
-  if (!Number.isInteger(t.amount) || t.amount <= 0) errors.push('Informe um valor maior que zero.');
+  if (!['income', 'expense', 'transfer', 'invoice', 'yield'].includes(t.type)) errors.push('Escolha o tipo do lançamento.');
+  if (t.type === 'yield') {
+    if (!Number.isInteger(t.amount) || t.amount === 0) errors.push('O valor mudou? Informe um valor diferente do saldo atual.');
+  } else if (!Number.isInteger(t.amount) || t.amount <= 0) errors.push('Informe um valor maior que zero.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date || '')) errors.push('Informe uma data válida.');
   const onCard = t.type === 'expense' && t.cardId;
   if (!t.accountId && !onCard) errors.push('Escolha a conta.');
@@ -131,6 +135,7 @@ export function validateTransaction(t) {
     if (!t.cardId || !t.invoiceKey) errors.push('Fatura inválida.');
     return errors;
   }
+  if (t.type === 'yield') return errors;
   if (t.type === 'transfer') {
     if (!t.toAccountId) errors.push('Escolha a conta de destino.');
     else if (t.toAccountId === t.accountId) errors.push('A conta de origem e a de destino precisam ser diferentes.');
@@ -205,7 +210,7 @@ export function pendingSummary(transactions) {
 
 // Efeito de um lançamento no saldo de uma conta.
 export function effectOn(t, accountId) {
-  if (t.type === 'income') return t.accountId === accountId ? t.amount : 0;
+  if (t.type === 'income' || t.type === 'yield') return t.accountId === accountId ? t.amount : 0;
   if (t.type === 'expense' || t.type === 'invoice') return t.accountId === accountId ? -t.amount : 0;
   if (t.type === 'transfer') {
     if (t.accountId === accountId) return -t.amount;
@@ -229,6 +234,60 @@ export function accountBalances(accounts, transactions, { paidOnly = false, unti
   return result;
 }
 
+// ---- Investimentos -------------------------------------------------------
+// Conta de investimento = conta com kind: 'investment' (Tesouro, CDB,
+// poupança, corretora...). Aplicar = transferência para ela; resgatar =
+// transferência de volta. Quando o valor muda, um lançamento 'yield' guarda
+// a diferença (rendimento). O "Saldo atual" do início mostra só o dinheiro
+// das contas comuns; o investido aparece à parte.
+
+export const isInvestment = (account) => account?.kind === 'investment';
+export const cashAccounts = (accounts) => accounts.filter((a) => !isInvestment(a));
+export const investmentAccounts = (accounts) => accounts.filter(isInvestment);
+
+// Resumo de uma conta de investimento.
+//   balance: quanto vale hoje · applied: quanto você colocou (saldo inicial
+//   + aplicações − resgates) · yieldTotal: quanto rendeu desde o começo ·
+//   yieldMonth: quanto rendeu no mês `key`.
+export function investmentSummary(account, transactions, key = monthKey(todayISO())) {
+  let applied = account.initialBalance || 0;
+  let yieldTotal = 0;
+  let yieldMonth = 0;
+  for (const t of transactions) {
+    if (!t.paid) continue;
+    if (t.type === 'yield' && t.accountId === account.id) {
+      yieldTotal += t.amount;
+      if (monthKey(t.date) === key) yieldMonth += t.amount;
+    } else if (t.accountId === account.id || t.toAccountId === account.id) {
+      applied += effectOn(t, account.id);
+    }
+  }
+  return { balance: applied + yieldTotal, applied, yieldTotal, yieldMonth };
+}
+
+// Soma de todas as contas de investimento.
+export function investmentsTotal(accounts, transactions, key = monthKey(todayISO())) {
+  const out = { balance: 0, applied: 0, yieldTotal: 0, yieldMonth: 0, count: 0 };
+  for (const a of investmentAccounts(accounts)) {
+    const s = investmentSummary(a, transactions, key);
+    for (const k of ['balance', 'applied', 'yieldTotal', 'yieldMonth']) out[k] += s[k];
+    out.count += 1;
+  }
+  return out;
+}
+
+// Lançamento de rendimento para a conta passar a valer `newValue`
+// (null se o valor não mudou).
+export function yieldEntry(account, transactions, newValue, date = todayISO()) {
+  const now = investmentSummary(account, transactions).balance;
+  const diff = newValue - now;
+  if (!diff) return null;
+  return {
+    type: 'yield', amount: diff, date, paid: true, accountId: account.id,
+    description: diff > 0 ? 'Rendimento' : 'Desvalorização', categoryId: null, toAccountId: null, cardId: null,
+  };
+}
+
 export function totalOf(balances) {
   let sum = 0;
   for (const v of balances.values()) sum += v;
@@ -237,7 +296,7 @@ export function totalOf(balances) {
 
 // Saldo atual: tudo o que já foi pago/recebido, em todas as contas.
 export function currentBalance(accounts, transactions) {
-  return totalOf(accountBalances(accounts, transactions, { paidOnly: true }));
+  return totalOf(accountBalances(cashAccounts(accounts), transactions, { paidOnly: true }));
 }
 
 // Saldo previsto de cada conta no fim do mês: inclui pendentes até o último
@@ -254,7 +313,7 @@ export function forecastByAccount(accounts, transactions, key, cards = [], today
 }
 
 export function forecastBalance(accounts, transactions, key, cards = [], today = todayISO()) {
-  return totalOf(forecastByAccount(accounts, transactions, key, cards, today));
+  return totalOf(forecastByAccount(cashAccounts(accounts), transactions, key, cards, today));
 }
 
 // ---- Cartões de crédito -------------------------------------------------
@@ -469,7 +528,7 @@ export function dailySeries(transactions, key, type = 'expense') {
 
 // Saldo de todas as contas ao fim de um dia (inclui pendentes até a data).
 export function balanceAtEndOfDay(accounts, transactions, dateISO) {
-  return totalOf(accountBalances(accounts, transactions, { until: dateISO }));
+  return totalOf(accountBalances(cashAccounts(accounts), transactions, { until: dateISO }));
 }
 
 // Busca simples: sem acentos e sem diferenciar maiúsculas.

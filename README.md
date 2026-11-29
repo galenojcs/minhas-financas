@@ -8,6 +8,9 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 - Lançamento rápido: atalhos "⚡ Repetir" com os lançamentos mais frequentes (um toque preenche tudo),
   categoria e conta sugeridas pela descrição e atalhos "Nova despesa" / "Nova receita" ao segurar o ícone do app
 - Várias contas (Carteira, bancos) com saldo inicial
+- Investimentos (Tesouro, CDB, poupança, corretora): aplicar e resgatar são transferências, não despesas;
+  "Atualizar o valor" guarda a diferença como rendimento (não conta como receita). O saldo atual mostra só
+  as contas comuns e o investido aparece à parte, com quanto rendeu no mês e no total
 - Situação pago/pendente: saldo atual (só o que foi pago) e saldo previsto no fim do mês
 - Lançamentos parcelados (divide o total) e fixos mensais (repete o valor)
 - Cartões de crédito: limite, fechamento, vencimento, fatura aberta/fechada/paga/vencida,
