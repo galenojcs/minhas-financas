@@ -583,6 +583,13 @@ function viewSettings() {
       ${item('goals', '🏆', 'Objetivos', 'Metas de economia com valor e prazo')}
       ${item('reminders', '🔔', 'Lembretes', `Contas que vencem em ${state.reminders.days ? `até ${state.reminders.days} dia(s)` : 'no dia'}${state.reminders.notify ? ' · notificações ligadas' : ''}`)}
     </section>
+    <section class="card"><h3>Aparência</h3>
+      <div class="segmented three theme-choice" role="group" aria-label="Tema">
+        ${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, label]) =>
+          `<button type="button" data-theme-set="${v}" class="${currentTheme() === v ? 'on transfer-on' : ''}" aria-pressed="${currentTheme() === v}">${label}</button>`).join('')}
+      </div>
+      <p class="muted small" style="margin:8px 0 0">${currentTheme() === 'auto' ? 'Segue o modo claro ou escuro do aparelho.' : 'Vale só para este aparelho.'}</p>
+    </section>
     <section class="card"><h3>Sincronização</h3>
       ${item('sync', '☁️', 'Google Drive', syncSubtitle())}
     </section>
@@ -1860,6 +1867,8 @@ function bind() {
       state.listFilter = { source: '', category: '', status: '', tag: tg.dataset.tagGo };
       render(); window.scrollTo(0, 0); return;
     }
+    const th = e.target.closest('[data-theme-set]');
+    if (th) { setTheme(th.dataset.themeSet); render(); return; }
     const rt = e.target.closest('[data-report-tab]');
     if (rt) { state.reportTab = rt.dataset.reportTab; render(); return; }
     const rk = e.target.closest('[data-report-type]');
@@ -1914,6 +1923,30 @@ function bind() {
     if (e.target.id === 'import-file' && e.target.files[0]) importBackup(e.target.files[0]);
     if (e.target.id === 'statement-file' && e.target.files[0]) { importStatementFile(e.target.files[0]); e.target.value = ''; }
   });
+}
+
+// ---- Tema (claro / escuro) ----------------------------------------------
+// Guardado só neste aparelho (localStorage), para o index.html aplicar
+// antes de desenhar a tela.
+
+const THEME_KEY = 'financas-theme';
+const currentTheme = () => {
+  const t = localStorage.getItem(THEME_KEY);
+  return t === 'light' || t === 'dark' ? t : 'auto';
+};
+
+function setTheme(theme) {
+  const root = document.documentElement;
+  if (theme === 'light' || theme === 'dark') {
+    localStorage.setItem(THEME_KEY, theme);
+    root.dataset.theme = theme;
+  } else {
+    localStorage.removeItem(THEME_KEY);
+    delete root.dataset.theme;
+  }
+  // Cor da barra do navegador/celular.
+  const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#14213d' : '#1f3a8a'));
 }
 
 // ---- Sincronização com o Google Drive -----------------------------------

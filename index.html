@@ -7,6 +7,18 @@
   <meta name="description" content="Controle de receitas, despesas e orçamento mensal.">
   <meta name="theme-color" content="#14213d" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#1f3a8a" media="(prefers-color-scheme: light)">
+  <script>
+    // Aplica o tema escolhido em Ajustes antes de desenhar a tela (evita piscar).
+    (function () {
+      var t = localStorage.getItem('financas-theme');
+      if (t === 'light' || t === 'dark') {
+        document.documentElement.dataset.theme = t;
+        document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+          m.setAttribute('content', t === 'dark' ? '#14213d' : '#1f3a8a');
+        });
+      }
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Finanças">

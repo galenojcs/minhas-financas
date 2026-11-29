@@ -17,8 +17,10 @@
   color-scheme: light dark;
 }
 
+/* Tema escuro: segue o aparelho (Automático) ou a escolha em Ajustes
+   (data-theme="light" / "dark" no <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0d1424;
     --surface: #16203a;
     --surface-2: #1d2946;
@@ -33,6 +35,22 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
   }
 }
+:root[data-theme="dark"] {
+  --bg: #0d1424;
+  --surface: #16203a;
+  --surface-2: #1d2946;
+  --text: #e8ecf6;
+  --muted: #9aa4bf;
+  --line: #2a3657;
+  --primary: #6f8cff;
+  --primary-ink: #0d1424;
+  --income: #4cc58d;
+  --expense: #ff7a8d;
+  --warn: #f2b84b;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -412,3 +430,6 @@ button.sync-banner { cursor: pointer; }
 .sync-list li { margin-bottom: 6px; }
 .sync-box { grid-template-columns: 1fr 1fr; }
 .sync-box strong { overflow-wrap: anywhere; font-size: .85rem; }
+
+/* Aparência */
+.theme-choice { margin-top: 4px; }
