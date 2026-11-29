@@ -307,6 +307,93 @@ test('investimento: atualizar o valor gera rendimento ou desvalorização', () =
   ok(core.validateTransaction({ type: 'yield', amount: 0, date: '2026-04-01', accountId: 'i' }).length, 'zero não vale');
 });
 
+// ---- Casos-limite (análise da frente 1) ---------------------------------
+
+test('parseAmount arredonda pelos milésimos sem erro de ponto flutuante', () => {
+  eq(core.parseAmount('0,285'), 29, '0,285 → 29 centavos');
+  eq(core.parseAmount(0.285), 29, 'número 0.285');
+  eq(core.parseAmount('1,005'), 101, '1,005');
+  eq(core.parseAmount('-50'), -5000, 'negativo');
+  eq(core.parseAmount(',5'), 50, ',5');
+  ok(Number.isNaN(core.parseAmount('10,5,3')), 'duas vírgulas não vale');
+  ok(Number.isNaN(core.parseAmount('-')), 'só o sinal não vale');
+});
+
+test('parcelar não cria parcela de R$ 0,00', () => {
+  ok(core.seriesError(5, 'installments', 10), 'R$ 0,05 em 10x');
+  eq(core.seriesError(10, 'installments', 10), null, 'R$ 0,10 em 10x = 1 centavo cada');
+  eq(core.seriesError(5, 'monthly', 10), null, 'fixo mensal repete o valor');
+});
+
+test('dias úteis: fim de semana e feriados nacionais (inclusive os da Páscoa)', () => {
+  eq(core.nextBusinessDay('2026-03-14'), '2026-03-16', 'sábado → segunda');
+  eq(core.nextBusinessDay('2026-04-03'), '2026-04-06', 'Sexta-feira Santa de 2026');
+  eq(core.nextBusinessDay('2026-02-16'), '2026-02-18', 'Carnaval de 2026');
+  eq(core.nextBusinessDay('2026-06-04'), '2026-06-05', 'Corpus Christi de 2026');
+  eq(core.nextBusinessDay('2026-11-20'), '2026-11-23', 'Consciência Negra (sexta) → segunda');
+  eq(core.nextBusinessDay('2026-03-12'), '2026-03-12', 'dia útil fica igual');
+  ok(!core.isLate('2026-03-14', '2026-03-16'), 'venceu sábado, pagar segunda não é atraso');
+  ok(core.isLate('2026-03-14', '2026-03-17'), 'terça já é atraso');
+});
+
+test('fatura que vence no domingo: pagar na segunda não é atraso nem chefão', () => {
+  const c = { id: 'c', name: 'Roxo', closingDay: 5, dueDay: 15 }; // 15/03/2026 é domingo
+  const buy = tx({ amount: 10000, date: '2026-02-10', accountId: null, cardId: 'c' });
+  const inv = core.invoiceInfo(c, [buy], '2026-03', '2026-03-16');
+  eq([inv.due, inv.payBy, inv.status], ['2026-03-15', '2026-03-16', 'closed']);
+  eq(core.invoiceInfo(c, [buy], '2026-03', '2026-03-17').status, 'overdue');
+  const pay = tx({ type: 'invoice', amount: 10000, date: '2026-03-16', cardId: 'c', invoiceKey: '2026-03', categoryId: null });
+  const b = core.cardBosses([c], [buy, pay], '2026-03-20');
+  eq([b.active.length, b.defeated.length], [0, 0], 'pago em dia: não houve chefão');
+});
+
+test('mês curto: vencimento nunca cai no dia do fechamento', () => {
+  eq(core.invoiceDates({ closingDay: 28, dueDay: 30 }, '2026-02').due, '2026-03-02', 'fecha 28, "vence 30" de fevereiro');
+  eq(core.invoiceDates({ closingDay: 28, dueDay: 30 }, '2026-03').due, '2026-03-30', 'março normal');
+  eq(core.invoiceDates({ closingDay: 25, dueDay: 31 }, '2026-04').due, '2026-04-30', 'abril: dia 31 vira 30');
+});
+
+test('fatura paga a mais: a sobra vira crédito na seguinte', () => {
+  const c = { id: 'c', closingDay: 25, dueDay: 5 };
+  const txs = [
+    tx({ amount: 10000, date: '2026-11-10', accountId: null, cardId: 'c' }),
+    tx({ type: 'invoice', amount: 15000, date: '2026-11-26', cardId: 'c', invoiceKey: '2026-11', categoryId: null }),
+    tx({ amount: 10000, date: '2026-11-26', accountId: null, cardId: 'c' }),
+  ];
+  const nov = core.invoiceInfo(c, txs, '2026-11', '2026-12-01');
+  eq([nov.remaining, nov.status, nov.creditLeft], [0, 'paid', 5000]);
+  const dec = core.invoiceInfo(c, txs, '2026-12', '2026-12-26');
+  eq([dec.total, dec.credit, dec.remaining], [10000, 5000, 5000]);
+  eq(core.unpaidInvoices([c], txs, '2027-01-31', '2026-12-26').map((i) => i.remaining), [5000]);
+});
+
+test('pagamento de fatura agendado: não sai do saldo atual antes de ser pago', () => {
+  const accounts = [{ id: 'a', initialBalance: 100000 }];
+  const c = { id: 'c', closingDay: 5, dueDay: 12, payAccountId: 'a' };
+  const buy = tx({ amount: 50000, date: '2026-02-10', accountId: null, cardId: 'c' });
+  const pay = tx({ type: 'invoice', amount: 50000, date: '2026-03-12', cardId: 'c', invoiceKey: '2026-03', categoryId: null, paid: false });
+  eq(core.currentBalance(accounts, [buy, pay]), 100000, 'ainda não saiu');
+  eq(core.invoiceInfo(c, [buy, pay], '2026-03', '2026-03-08').status, 'scheduled');
+  eq(core.forecastBalance(accounts, [buy, pay], '2026-03', [c], '2026-03-08'), 50000, 'previsto conta uma vez só');
+  eq(core.upcomingBills([buy, pay], [c], '2026-03-10', 3).map((b) => b.kind), ['tx'], 'aparece em contas a vencer');
+});
+
+test('fatura parcelada: quita a fatura e só os juros contam como gasto', () => {
+  const c = { id: 'c', name: 'Roxo', closingDay: 5, dueDay: 12, payAccountId: 'a' };
+  const buy = tx({ amount: 100000, date: '2026-02-10', accountId: null, cardId: 'c' });
+  const debt = { id: 'd', kind: 'fatura', installments: 10, installmentValue: 13000, accountId: 'a', financed: 100000 };
+  const financed = tx({ type: 'invoice', financed: true, debtId: 'd', amount: 100000, accountId: null, date: '2026-03-20', cardId: 'c', invoiceKey: '2026-03', categoryId: null });
+  ok(!core.validateTransaction(financed).length, 'quitação sem conta é válida');
+  const inst = core.buildDebtInstallments(debt, { fromIndex: 1, count: 10, firstDue: '2026-04-10', today: '2026-03-20' });
+  eq(inst.map((t) => t.principal), Array(10).fill(10000), 'cada parcela devolve R$ 100 da fatura');
+  const all = [buy, financed, ...inst];
+  eq(core.invoiceInfo(c, all, '2026-03', '2026-03-25').status, 'financed');
+  eq(core.cardBosses([c], all, '2026-03-25'), { active: [], defeated: [] }, 'não é chefão de cartão');
+  eq(core.summarize(all).expense, 100000 + 10 * 3000, 'compras + só os juros');
+  eq(core.currentBalance([{ id: 'a', initialBalance: 0 }], all), 0, 'quitação não mexe na conta');
+  eq(core.debtStatus(debt, all, '2026-03-25').remainingCount, 10, 'a quitação não é parcela');
+});
+
 // ---- Resultado ----------------------------------------------------------
 
 const failed = results.filter((r) => !r.ok);

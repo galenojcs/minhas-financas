@@ -1,12 +1,12 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=19';
-import { donut, bars, line } from './charts.js?v=19';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=19';
-import { syncReminderQueue } from './files.js?v=19';
-import { goalMini, viewGoals } from './goals-ui.js?v=19';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=19';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=19';
+import * as core from './core.js?v=20';
+import { donut, bars, line } from './charts.js?v=20';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=20';
+import { syncReminderQueue } from './files.js?v=20';
+import { goalMini, viewGoals } from './goals-ui.js?v=20';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=20';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=20';
 
 export const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena' };
 
@@ -40,7 +40,8 @@ export function txRow(t) {
   } else if (t.type === 'invoice') {
     const card = cardById(t.cardId);
     c = { name: `Fatura ${card.name}`, icon: '💳', color: card.color };
-    where = `${esc(accById(t.accountId).name)} → ${esc(card.icon)} ${esc(card.name)} (${core.monthShort(t.invoiceKey)})`;
+    const from = t.financed ? `⚔️ ${state.debts.find((d) => d.id === t.debtId)?.name || 'Parcelamento'}` : accById(t.accountId).name;
+    where = `${esc(from)} → ${esc(card.icon)} ${esc(card.name)} (${core.monthShort(t.invoiceKey)})`;
   } else {
     c = catById(t.categoryId);
     where = `${esc(c.name)} · ${onCard ? `${esc(cardById(t.cardId).icon)} ${esc(cardById(t.cardId).name)}` : esc(accById(t.accountId).name)}`;
@@ -49,10 +50,10 @@ export function txRow(t) {
   const sign = t.type === 'income' || (isYield && t.amount > 0) ? '+' : t.type === 'expense' || (isYield && t.amount < 0) ? '−' : '';
   const amtClass = isYield ? (t.amount < 0 ? 'expense' : 'income') : t.type;
   const series = core.seriesLabel(t);
-  // Compras no cartão e pagamentos de fatura não têm "pago/pendente":
-  // quem diz isso é a fatura.
-  const togglable = !onCard && t.type !== 'invoice' && !isYield;
-  const late = togglable && !t.paid && t.date < core.todayISO();
+  // Compras no cartão e faturas parceladas não têm "pago/pendente": quem diz
+  // isso é a fatura. Pagamento de fatura pode estar agendado (data futura).
+  const togglable = !onCard && !t.financed && !isYield;
+  const late = togglable && !t.paid && core.isLate(t.date);
   const payLabel = t.paid ? 'Marcar como pendente' : (t.type === 'income' ? 'Marcar como recebido' : 'Marcar como pago');
   return `<div class="tx ${togglable && !t.paid ? 'pending' : ''}">
     <button class="tx-main" data-edit="${esc(t.id)}">

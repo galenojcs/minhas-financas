@@ -5,9 +5,9 @@
 // Itens não mexem no dinheiro: são equipamentos visuais e o pergaminho
 // (simulação de pagamento extra).
 import {
-  byMonth, summarize, monthKey, shiftMonth, todayISO, isCardPurchase, lateEstimate,
+  byMonth, summarize, monthKey, shiftMonth, todayISO, isCardPurchase, lateEstimate, isLate, spentValue,
   goalProgress, debtStatus, cardBosses, planExpenses, planTotals, addMonthsISO,
-} from './core.js?v=19';
+} from './core.js?v=20';
 
 const phaseOf = (ratio) => (ratio <= 0 ? 'dead' : ratio > 0.66 ? 'full' : ratio > 0.33 ? 'hurt' : 'weak');
 
@@ -17,7 +17,7 @@ export function heroLife(transactions, plans, key, today = todayISO()) {
   const sum = summarize(txs);
   const planned = plans.get?.(key)?.income || 0;
   const max = Math.max(sum.income, planned);
-  const overdue = txs.filter((t) => t.type === 'expense' && !t.paid && !isCardPurchase(t) && t.date < today);
+  const overdue = txs.filter((t) => t.type === 'expense' && !t.paid && !isCardPurchase(t) && isLate(t.date, today));
   const bleed = lateEstimate(overdue, 1, today);
   const free = max - sum.expense - bleed;
   const hp = Math.max(0, Math.min(max, free));
@@ -61,7 +61,7 @@ export function monthsWithinBudget(transactions, plans, cards, key) {
     if (plan.month >= key) continue;
     const totals = planTotals(plan);
     if (!totals.limitsTotal) continue;
-    const spent = planExpenses(transactions, cards, plan.month, plan.cardMode).reduce((s, t) => s + t.amount, 0);
+    const spent = planExpenses(transactions, cards, plan.month, plan.cardMode).reduce((s, t) => s + spentValue(t), 0);
     if (spent <= totals.limitsTotal) count += 1;
   }
   return count;
@@ -100,7 +100,7 @@ export function heroProgress({ transactions, plans, cards, debts, goals }, key =
   const statuses = debts.map((d) => debtStatus(d, transactions, today));
   const defeatedDebts = statuses.filter((s) => s.defeated);
   const defeatedCards = cardBosses(cards, transactions, today).defeated;
-  const installmentsPaid = transactions.filter((t) => t.debtId && !t.debtExtra && t.paid).length;
+  const installmentsPaid = transactions.filter((t) => t.debtId && t.type === 'expense' && !t.debtExtra && t.paid).length;
   const goalsDone = goals.filter((g) => goalProgress(g, today).status === 'done').length;
   const budgetMonths = monthsWithinBudget(transactions, plans, cards, key);
   const onTimeMonths = monthsAllOnTime(transactions, key);
@@ -138,7 +138,7 @@ export function heroProgress({ transactions, plans, cards, debts, goals }, key =
 export function bossAttacks(debts, transactions, since, today = todayISO()) {
   const ids = new Set(debts.map((d) => d.id));
   return transactions
-    .filter((t) => ids.has(t.debtId) && !t.debtExtra && t.date > since && t.date <= today)
+    .filter((t) => ids.has(t.debtId) && t.type === 'expense' && !t.debtExtra && t.date > since && t.date <= today)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 

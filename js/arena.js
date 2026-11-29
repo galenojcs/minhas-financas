@@ -1,12 +1,12 @@
 // Arena: o herói e os chefões (dívidas).
-import * as db from './db.js?v=19';
-import * as core from './core.js?v=19';
-import * as art from './bosses-art.js?v=19';
-import * as hero from './hero.js?v=19';
-import * as heroArt from './hero-art.js?v=19';
-import { openTransactionForm, togglePaid } from './forms.js?v=19';
-import { $, accountOptions, centsToInput, closeSheet, esc, openSheet, state, toast } from './ui.js?v=19';
-import { render, txRow } from './views.js?v=19';
+import * as db from './db.js?v=20';
+import * as core from './core.js?v=20';
+import * as art from './bosses-art.js?v=20';
+import * as hero from './hero.js?v=20';
+import * as heroArt from './hero-art.js?v=20';
+import { openTransactionForm, togglePaid } from './forms.js?v=20';
+import { $, accountOptions, centsToInput, closeSheet, esc, openSheet, state, toast } from './ui.js?v=20';
+import { render, txRow } from './views.js?v=20';
 
 // ---- Herói --------------------------------------------------------------
 
@@ -276,6 +276,14 @@ export function openDebtForm(existing, preset = {}) {
     ...Object.fromEntries(Object.entries(preset).filter(([, v]) => v !== undefined && v !== '')),
   };
   const inst = existing ? core.debtInstallments(existing, state.transactions) : [];
+  // Faturas fechadas com valor em aberto que podem ter virado parcelamento.
+  const financeable = existing?.financedInvoice ? [] : state.cards.flatMap((c) => [...core.cardInvoices(c, state.transactions, today).values()]
+    .filter((i) => i.remaining > 0 && ['closed', 'overdue'].includes(i.status)));
+  const invOpts = ['<option value="">Nenhuma: não veio de uma fatura deste app</option>', ...financeable.map((i) => {
+    const v = `${i.card.id}|${i.key}`;
+    return `<option value="${esc(v)}" ${debt.invoiceRef === v ? 'selected' : ''}>${esc(i.card.name)} · ${core.monthShort(i.key)}/${i.key.slice(2, 4)} · falta ${core.formatMoney(i.remaining)}</option>`;
+  })].join('');
+  const linked = existing?.financedInvoice;
   const kindOpts = Object.entries(core.DEBT_KINDS).map(([k, v]) =>
     `<option value="${k}" ${debt.kind === k ? 'selected' : ''}>${v.icon} ${v.label}</option>`).join('');
   openSheet(existing ? 'Editar dívida' : 'Novo chefão', `
@@ -283,6 +291,10 @@ export function openDebtForm(existing, preset = {}) {
       <div class="field"><label for="b-name">Nome</label>
         <input id="b-name" type="text" maxlength="40" placeholder="Ex.: Consignado Banco X, Financiamento do carro" value="${esc(debt.name)}"></div>
       <div class="field"><label for="b-kind">Tipo</label><select id="b-kind">${kindOpts}</select></div>
+      <div class="field" id="b-invoice-field" ${debt.kind === 'fatura' ? '' : 'hidden'}>
+        ${linked ? `<p class="small">💳 Parcela a fatura ${esc(core.monthShort(linked.key))}/${esc(linked.key.slice(2, 4))} de ${esc(state.cards.find((c) => c.id === linked.cardId)?.name || 'um cartão removido')} (${core.formatMoney(debt.financed || 0)}).</p>`
+    : `<label for="b-invoice">Qual fatura foi parcelada?</label><select id="b-invoice">${invOpts}</select>
+        <p class="muted small">A fatura escolhida fica quitada pelo parcelamento. As compras dela já contaram como gasto, então das parcelas só os juros contam como gasto novo.</p>`}</div>
       <div class="field"><label>Escolha o chefão</label>
         <div class="model-grid" id="b-models">${art.BOSS_MODEL_KEYS.map((k) => `<button type="button" data-model="${k}" aria-pressed="false" title="${esc(art.BOSS_MODELS[k].name)}">
           ${art.bossSvg(k, 'full')}<small>${esc(art.BOSS_MODELS[k].name.split(' ')[0])}</small></button>`).join('')}</div>
@@ -347,7 +359,13 @@ export function openDebtForm(existing, preset = {}) {
     accountId: $('#b-account').value,
     monthlyRate: parseFloat(String($('#b-rate').value).replace(',', '.')) || '',
     payroll: $('#b-payroll').checked,
+    invoiceRef: $('#b-kind').value === 'fatura' ? $('#b-invoice')?.value || '' : '',
   });
+  const chosenInvoice = (ref) => {
+    if (!ref) return null;
+    const [cardId, key] = ref.split('|');
+    return financeable.find((i) => i.card.id === cardId && i.key === key) || null;
+  };
 
   const preview = () => {
     const v = read();
@@ -359,23 +377,30 @@ export function openDebtForm(existing, preset = {}) {
     const tier = core.bossTier(max, v.kind);
     const first = existing ? (inst.find((t) => !t.paid)?.date || today) : v.firstDue;
     const end = left && first ? core.addMonthsISO(first, left - 1) : null;
+    const inv = chosenInvoice(v.invoiceRef);
+    const interest = inv ? max - inv.remaining : 0;
     box.innerHTML = `<small>${tier.emoji} ${tier.label} · vida</small><strong>${core.formatMoney(left * v.installmentValue)}</strong>
-      <small>de ${core.formatMoney(max)} · faltam ${left} parcela(s)${end ? ` · derrota prevista em ${esc(core.monthLabel(core.monthKey(end)).toLowerCase())}` : ''}</small>`;
+      <small>de ${core.formatMoney(max)} · faltam ${left} parcela(s)${end ? ` · derrota prevista em ${esc(core.monthLabel(core.monthKey(end)).toLowerCase())}` : ''}</small>
+      ${inv ? `<small>${interest > 0 ? `Juros do parcelamento: ${core.formatMoney(interest)} (só isso conta como gasto novo)` : 'As parcelas somam menos que a fatura: confira o valor e o número de parcelas.'}</small>` : ''}`;
   };
   preview();
   showModel();
   form.addEventListener('input', () => { preview(); showModel(); });
   form.addEventListener('change', (e) => {
     if (e.target.id === 'b-kind' && !existing && e.target.value === 'consignado') $('#b-payroll').checked = true;
+    if (e.target.id === 'b-kind') $('#b-invoice-field').hidden = e.target.value !== 'fatura';
     preview(); showModel();
   });
 
   $('#b-delete')?.addEventListener('click', async () => {
     const pending = inst.filter((t) => !t.paid);
-    if (!confirm(`Excluir "${existing.name}"? As ${pending.length} parcela(s) pendente(s) também serão excluídas. As já pagas continuam nos lançamentos.`)) return;
-    await db.removeMany('transactions', pending.map((t) => t.id));
+    // A quitação da fatura pelo parcelamento sai junto: a fatura volta a ficar em aberto.
+    const financedTx = state.transactions.filter((t) => t.debtId === existing.id && t.financed);
+    if (!confirm(`Excluir "${existing.name}"? As ${pending.length} parcela(s) pendente(s) também serão excluídas. As já pagas continuam nos lançamentos.${financedTx.length ? ' A fatura parcelada volta a ficar em aberto.' : ''}`)) return;
+    const gone = [...pending, ...financedTx];
+    await db.removeMany('transactions', gone.map((t) => t.id));
     await db.remove('debts', existing.id);
-    state.transactions = state.transactions.filter((t) => !pending.includes(t));
+    state.transactions = state.transactions.filter((t) => !gone.includes(t));
     state.debts = state.debts.filter((d) => d.id !== existing.id);
     closeSheet(); render(); toast('Dívida excluída');
   });
@@ -400,15 +425,28 @@ export function openDebtForm(existing, preset = {}) {
   });
 
   async function saveDebt(v) {
-
+    const { invoiceRef, ...fields } = v;
     const record = {
-      ...debt, ...v,
+      ...debt, ...fields,
       id: existing?.id || `debt-${core.uid()}`,
       createdAt: existing?.createdAt || Date.now(),
       icon: core.DEBT_KINDS[v.kind].icon,
       model: showModel(),
       amortizedCount: debt.amortizedCount || 0,
     };
+    delete record.invoiceRef;
+    // Parcelamento de fatura: o banco quita a fatura e a dívida passa a ser as parcelas.
+    const inv = chosenInvoice(invoiceRef);
+    let financedTx = null;
+    if (inv) {
+      record.financed = inv.remaining;
+      record.financedInvoice = { cardId: inv.card.id, key: inv.key };
+      financedTx = {
+        id: core.uid(), createdAt: Date.now(), type: 'invoice', financed: true, paid: true,
+        amount: inv.remaining, accountId: null, cardId: inv.card.id, invoiceKey: inv.key,
+        date: core.todayISO(), description: `Fatura ${inv.card.name} parcelada`, debtId: record.id, tags: [],
+      };
+    }
     const paidInApp = inst.filter((t) => t.paid);
     const oldPending = inst.filter((t) => !t.paid);
     const left = Math.max(0, record.installments - record.paidBefore - record.amortizedCount - paidInApp.length);
@@ -419,6 +457,7 @@ export function openDebtForm(existing, preset = {}) {
     });
     if (oldPending.length) await db.removeMany('transactions', oldPending.map((t) => t.id));
     await db.put('debts', record);
+    if (financedTx) fresh.push(financedTx);
     if (fresh.length) await db.putMany('transactions', fresh);
     state.transactions = state.transactions.filter((t) => !oldPending.includes(t)).concat(fresh);
     state.debts = state.debts.filter((d) => d.id !== record.id).concat(record);
@@ -605,6 +644,9 @@ export function openCriticalHit(debt) {
       date: $('#c-date').value || core.todayISO(), paid: true, tags: [],
       debtId: debt.id, debtExtra: true,
     };
+    // Parcelamento de fatura: a amortização também devolve parte da fatura (não é gasto novo).
+    const principal = Math.min(paid, removedList.reduce((t, x) => t + (x.principal || 0), 0));
+    if (principal) extra.principal = principal;
     const updated = { ...debt, amortizedCount: (debt.amortizedCount || 0) + n };
     await db.removeMany('transactions', removedList.map((t) => t.id));
     await db.put('transactions', extra);

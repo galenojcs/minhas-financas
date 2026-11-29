@@ -38,7 +38,8 @@ export function formatMoney(cents) {
 
 // Aceita "1.234,56", "1234,56", "1234.56", "R$ 12" e devolve centavos.
 export function parseAmount(text) {
-  if (typeof text === 'number') return Math.round(text * 100);
+  // Arredonda pelos milésimos já inteiros: 0.285 * 100 daria 28,4999… → 28.
+  if (typeof text === 'number') return Number.isFinite(text) ? Math.round(Math.round(text * 1000) / 10) : NaN;
   let s = String(text || '').replace(/[^\d.,-]/g, '');
   if (!s) return NaN;
   const lastComma = s.lastIndexOf(',');
@@ -53,8 +54,13 @@ export function parseAmount(text) {
     const decimals = parts[parts.length - 1];
     if (parts.length > 2 || decimals.length === 3) s = s.replace(/\./g, '');
   }
-  const value = Number(s);
-  return Number.isFinite(value) ? Math.round(value * 100) : NaN;
+  // Conta em texto (reais e milésimos) para não errar no arredondamento:
+  // "0.285" → 285 milésimos → 29 centavos.
+  const m = /^(-?)(\d*)(?:\.(\d*))?$/.exec(s);
+  if (!m || (!m[2] && !m[3])) return NaN;
+  const milli = Number(m[2] || 0) * 1000 + Number(`${m[3] || ''}000`.slice(0, 3));
+  const cents = Math.round(milli / 10);
+  return m[1] ? -cents : cents;
 }
 
 // ---- Datas e meses ------------------------------------------------------
@@ -130,7 +136,9 @@ export function validateTransaction(t) {
   } else if (!Number.isInteger(t.amount) || t.amount <= 0) errors.push('Informe um valor maior que zero.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date || '')) errors.push('Informe uma data válida.');
   const onCard = t.type === 'expense' && t.cardId;
-  if (!t.accountId && !onCard) errors.push('Escolha a conta.');
+  // Fatura parcelada: quem paga é o parcelamento (as parcelas do chefão), não uma conta.
+  const financed = t.type === 'invoice' && t.financed;
+  if (!t.accountId && !onCard && !financed) errors.push('Escolha a conta.');
   if (t.type === 'invoice') {
     if (!t.cardId || !t.invoiceKey) errors.push('Fatura inválida.');
     return errors;
@@ -151,6 +159,14 @@ export function splitInstallments(total, count) {
   const base = Math.floor(total / count);
   const rest = total - base * count;
   return Array.from({ length: count }, (_, i) => base + (i === 0 ? rest : 0));
+}
+
+// Erro de uma série (ou null): parcelar não pode criar parcela de R$ 0,00.
+export function seriesError(amount, mode, count) {
+  if (mode === 'installments' && count >= 2 && Number.isInteger(amount) && amount > 0 && amount < count) {
+    return `O valor é pequeno demais para ${count} parcelas: cada uma precisa ter pelo menos R$ 0,01.`;
+  }
+  return null;
 }
 
 // Cria os lançamentos de uma série a partir de um lançamento-base.
@@ -191,12 +207,17 @@ export function sortByDateDesc(transactions) {
     b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
 }
 
+// Quanto uma despesa conta como gasto. A parcela de uma fatura parcelada
+// traz `principal`: a parte que devolve o valor da fatura, cujas compras já
+// contaram como despesa quando foram feitas. Só o resto (os juros) é gasto novo.
+export const spentValue = (t) => t.amount - (t.principal || 0);
+
 export function summarize(transactions) {
   let income = 0;
   let expense = 0;
   for (const t of transactions) {
     if (t.type === 'income') income += t.amount;
-    else if (t.type === 'expense') expense += t.amount;
+    else if (t.type === 'expense') expense += spentValue(t);
   }
   return { income, expense, balance: income - expense };
 }
@@ -316,6 +337,53 @@ export function forecastBalance(accounts, transactions, key, cards = [], today =
   return totalOf(forecastByAccount(cashAccounts(accounts), transactions, key, cards, today));
 }
 
+// ---- Dias úteis ---------------------------------------------------------
+// Conta que vence no sábado, domingo ou feriado nacional pode ser paga no
+// próximo dia útil sem atraso. Feriados bancários nacionais, incluindo os
+// que dependem da Páscoa (Carnaval, Sexta-feira Santa e Corpus Christi).
+
+function easterISO(y) {
+  const a = y % 19; const b = Math.floor(y / 100); const c = y % 100;
+  const d = Math.floor(b / 4); const e = b % 4; const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3); const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4); const k = c % 4; const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+const holidayCache = new Map();
+function holidays(year) {
+  if (holidayCache.has(year)) return holidayCache.get(year);
+  const fixed = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '12-25'];
+  if (year >= 2024) fixed.push('11-20'); // Consciência Negra (nacional desde 2024)
+  const easter = easterISO(year);
+  const set = new Set([
+    ...fixed.map((md) => `${year}-${md}`),
+    addDaysISO(easter, -48), addDaysISO(easter, -47), // Carnaval
+    addDaysISO(easter, -2), // Sexta-feira Santa
+    addDaysISO(easter, 60), // Corpus Christi
+  ]);
+  holidayCache.set(year, set);
+  return set;
+}
+
+export function isBusinessDay(dateISO) {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  const weekday = new Date(y, m - 1, d).getDay();
+  return weekday !== 0 && weekday !== 6 && !holidays(y).has(dateISO);
+}
+
+export function nextBusinessDay(dateISO) {
+  let d = dateISO;
+  while (!isBusinessDay(d)) d = addDaysISO(d, 1);
+  return d;
+}
+
+// Conta atrasada: já passou do vencimento (ou do dia útil seguinte a ele).
+export const isLate = (dateISO, today = todayISO()) => nextBusinessDay(dateISO) < today;
+
 // ---- Cartões de crédito -------------------------------------------------
 // card: { id, name, icon, color, limit, closingDay, dueDay, payAccountId }
 // A fatura é identificada pelo mês em que FECHA ("2026-12" = fecha em dez/2026).
@@ -331,30 +399,68 @@ export function invoiceKeyFor(card, dateISO) {
   return dateISO >= dayInMonth(key, card.closingDay) ? shiftMonth(key, 1) : key;
 }
 
+// due: vencimento · payBy: último dia para pagar sem atraso (próximo dia útil).
 export function invoiceDates(card, key) {
   const closing = dayInMonth(key, card.closingDay);
   const dueKey = card.dueDay > card.closingDay ? key : shiftMonth(key, 1);
-  return { closing, due: dayInMonth(dueKey, card.dueDay), start: dayInMonth(shiftMonth(key, -1), card.closingDay) };
+  let due = dayInMonth(dueKey, card.dueDay);
+  // Mês curto: fecha dia 28 e "vence dia 30" de fevereiro → 2 de março,
+  // nunca no mesmo dia do fechamento.
+  if (due <= closing) due = addDaysISO(`${dueKey}-01`, card.dueDay - 1);
+  return { closing, due, payBy: nextBusinessDay(due), start: dayInMonth(shiftMonth(key, -1), card.closingDay) };
 }
 
 export const isCardPurchase = (t) => t.type === 'expense' && !!t.cardId;
 
+// Todas as faturas de um cartão, numa passada só, em ordem. O que for pago a
+// mais numa fatura vira crédito e abate das seguintes, como no banco.
+//   paid: pagamentos desta fatura · credit: crédito usado de faturas anteriores
+//   remaining: o que falta (total − pago − crédito) · creditLeft: crédito que sobra
+// Pagamento agendado (paid: false) já cobre a fatura, mas a situação fica
+// "Pagamento agendado" até ser marcado como pago.
+export function cardInvoices(card, transactions, today = todayISO(), extraKeys = []) {
+  const byKey = new Map();
+  const slot = (key) => {
+    if (!byKey.has(key)) byKey.set(key, { purchases: [], payments: [] });
+    return byKey.get(key);
+  };
+  for (const t of transactions) {
+    if (t.cardId !== card.id) continue;
+    if (isCardPurchase(t)) slot(invoiceKeyFor(card, t.date)).purchases.push(t);
+    else if (t.type === 'invoice' && t.invoiceKey) slot(t.invoiceKey).payments.push(t);
+  }
+  for (const key of extraKeys) slot(key);
+  const result = new Map();
+  let carry = 0;
+  for (const key of [...byKey.keys()].sort()) {
+    const { purchases, payments } = byKey.get(key);
+    const total = purchases.reduce((s, t) => s + t.amount, 0);
+    const paid = payments.reduce((s, t) => s + t.amount, 0);
+    const credit = Math.min(carry, Math.max(total - paid, 0));
+    const remaining = Math.max(total - paid - credit, 0);
+    carry = Math.max(paid + carry - total, 0);
+    const { closing, due, payBy } = invoiceDates(card, key);
+    const financed = payments.some((p) => p.financed);
+    const scheduled = payments.some((p) => !p.paid);
+    let status;
+    if (today < closing) status = 'open';
+    else if (remaining === 0) status = !total ? 'empty' : financed ? 'financed' : scheduled ? 'scheduled' : 'paid';
+    else status = today > payBy ? 'overdue' : 'closed';
+    result.set(key, {
+      card, key, purchases: sortByDateDesc(purchases), payments, total, paid, credit, remaining,
+      creditLeft: carry, closing, due, payBy, status, financed,
+    });
+  }
+  return result;
+}
+
 export function invoiceInfo(card, transactions, key, today = todayISO()) {
-  const purchases = transactions.filter((t) => isCardPurchase(t) && t.cardId === card.id && invoiceKeyFor(card, t.date) === key);
-  const payments = transactions.filter((t) => t.type === 'invoice' && t.cardId === card.id && t.invoiceKey === key);
-  const total = purchases.reduce((s, t) => s + t.amount, 0);
-  const paid = payments.reduce((s, t) => s + t.amount, 0);
-  const remaining = Math.max(total - paid, 0);
-  const { closing, due } = invoiceDates(card, key);
-  let status;
-  if (today < closing) status = 'open';
-  else if (remaining === 0) status = total ? 'paid' : 'empty';
-  else status = today > due ? 'overdue' : 'closed';
-  return { card, key, purchases: sortByDateDesc(purchases), payments, total, paid, remaining, closing, due, status };
+  return cardInvoices(card, transactions, today, [key]).get(key);
 }
 
 export const INVOICE_STATUS = {
   open: 'Fatura aberta', closed: 'Fatura fechada', paid: 'Fatura paga', overdue: 'Fatura vencida', empty: 'Sem compras',
+  scheduled: 'Pagamento agendado', financed: 'Fatura parcelada',
 };
 
 // Todas as faturas que têm compras (para listas e previsões).
@@ -371,8 +477,7 @@ export function invoiceKeys(card, transactions) {
 export function unpaidInvoices(cards, transactions, until, today = todayISO()) {
   const list = [];
   for (const card of cards) {
-    for (const key of invoiceKeys(card, transactions)) {
-      const info = invoiceInfo(card, transactions, key, today);
+    for (const info of cardInvoices(card, transactions, today).values()) {
       if (info.remaining > 0 && info.due <= until) list.push(info);
     }
   }
@@ -421,7 +526,7 @@ export function expensesByCategory(transactions, categories, type = 'expense') {
   const totals = new Map();
   for (const t of transactions) {
     if (t.type !== type) continue;
-    totals.set(t.categoryId, (totals.get(t.categoryId) || 0) + t.amount);
+    totals.set(t.categoryId, (totals.get(t.categoryId) || 0) + spentValue(t));
   }
   const catMap = new Map(categories.map((c) => [c.id, c]));
   const fallback = { name: 'Sem categoria', icon: '❔', color: '#8a8f98' };
@@ -521,7 +626,7 @@ export function dailySeries(transactions, key, type = 'expense') {
   const totals = new Array(last).fill(0);
   for (const t of transactions) {
     if (t.type !== type || monthKey(t.date) !== key) continue;
-    totals[Number(t.date.slice(8)) - 1] += t.amount;
+    totals[Number(t.date.slice(8)) - 1] += spentValue(t);
   }
   return totals.map((total, i) => ({ day: i + 1, date: `${key}-${String(i + 1).padStart(2, '0')}`, total }));
 }
@@ -604,7 +709,7 @@ export function totalsByTag(transactions, type = 'expense') {
     for (const tag of t.tags || []) {
       const key = normalizeText(tag);
       const row = map.get(key) || { tag, total: 0, count: 0 };
-      row.total += t.amount;
+      row.total += spentValue(t);
       row.count += 1;
       map.set(key, row);
     }
@@ -653,8 +758,10 @@ export function calendarWeeks(key) {
 export function invoicesDueIn(cards, transactions, key, today = todayISO()) {
   const list = [];
   for (const card of cards) {
-    for (const k of [shiftMonth(key, -1), key]) {
-      const info = invoiceInfo(card, transactions, k, today);
+    const keys = [shiftMonth(key, -1), key];
+    const all = cardInvoices(card, transactions, today, keys);
+    for (const k of keys) {
+      const info = all.get(k);
       if (info.total > 0 && monthKey(info.due) === key) list.push(info);
     }
   }
@@ -666,10 +773,10 @@ export function invoicesDueIn(cards, transactions, key, today = todayISO()) {
 export function upcomingBills(transactions, cards, today = todayISO(), days = 3) {
   const until = addDaysISO(today, days);
   const txs = transactions
-    .filter((t) => !t.paid && !isCardPurchase(t) && t.type !== 'invoice' && t.date <= until)
-    .map((t) => ({ kind: 'tx', date: t.date, overdue: t.date < today, tx: t }));
+    .filter((t) => !t.paid && !isCardPurchase(t) && t.date <= until)
+    .map((t) => ({ kind: 'tx', date: t.date, overdue: isLate(t.date, today), tx: t }));
   const invoices = unpaidInvoices(cards, transactions, until, today)
-    .map((i) => ({ kind: 'invoice', date: i.due, overdue: i.due < today, invoice: i }));
+    .map((i) => ({ kind: 'invoice', date: i.due, overdue: i.payBy < today, invoice: i }));
   return [...txs, ...invoices].sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -734,10 +841,16 @@ export function bossTaunt(id, phase) {
 
 // Parcelas que faltam criar: total − já pagas antes − amortizadas − já no app.
 // Cria as parcelas (despesas pendentes) a partir de `firstDue`.
+// Parcelamento de fatura (debt.financed = valor da fatura parcelada): cada
+// parcela traz `principal`, a parte que devolve a fatura. Essa parte não conta
+// como gasto de novo (as compras já contaram); só os juros contam.
 export function buildDebtInstallments(debt, { fromIndex, count, firstDue, today = todayISO() }) {
+  const shares = debt.financed > 0 ? splitInstallments(debt.financed, debt.installments) : null;
   return Array.from({ length: count }, (_, i) => {
     const date = addMonthsISO(firstDue, i);
+    const principal = shares ? Math.min(shares[fromIndex + i - 1] || 0, debt.installmentValue) : 0;
     return {
+      ...(principal ? { principal } : {}),
       id: uid(),
       createdAt: Date.now() + i,
       type: 'expense',
@@ -760,7 +873,7 @@ export function buildDebtInstallments(debt, { fromIndex, count, firstDue, today 
 }
 
 export const debtInstallments = (debt, transactions) => transactions
-  .filter((t) => t.debtId === debt.id && !t.debtExtra)
+  .filter((t) => t.debtId === debt.id && t.type === 'expense' && !t.debtExtra)
   .sort((a, b) => a.date.localeCompare(b.date) || (a.seriesIndex || 0) - (b.seriesIndex || 0));
 
 // Estimativa de multa (2%) + juros de mora (1% ao mês, ou a taxa da dívida)
@@ -768,7 +881,7 @@ export const debtInstallments = (debt, transactions) => transactions
 export function lateEstimate(installments, monthlyRate, today = todayISO()) {
   let total = 0;
   for (const t of installments) {
-    if (t.paid || t.date >= today) continue;
+    if (t.paid || !isLate(t.date, today)) continue;
     const months = Math.max(1, Math.ceil(daysBetween(t.date, today) / 30));
     const rate = (Number(monthlyRate) || 1) / 100;
     total += Math.round(t.amount * (0.02 + rate * months));
@@ -783,7 +896,7 @@ export function debtStatus(debt, transactions, today = todayISO()) {
   const paidInApp = inst.filter((t) => t.paid);
   const maxHp = debt.installments * debt.installmentValue;
   const baseHp = pending.reduce((s, t) => s + t.amount, 0);
-  const overdue = pending.filter((t) => t.date < today);
+  const overdue = pending.filter((t) => isLate(t.date, today));
   const heal = lateEstimate(pending, debt.monthlyRate, today);
   const hp = baseHp + heal;
   const paidCount = (debt.paidBefore || 0) + paidInApp.length;
@@ -819,10 +932,11 @@ export function cardBosses(cards, transactions, today = todayISO()) {
   const active = [];
   const defeated = [];
   for (const card of cards) {
-    for (const key of invoiceKeys(card, transactions)) {
-      const inv = invoiceInfo(card, transactions, key, today);
-      if (!inv.total || inv.due >= today) continue;
-      const lastPay = inv.payments.map((p) => p.date).sort().at(-1);
+    for (const inv of cardInvoices(card, transactions, today).values()) {
+      const { key } = inv;
+      // Ainda dá para pagar sem atraso, ou virou parcelamento (outro chefão).
+      if (!inv.total || inv.payBy >= today || inv.financed) continue;
+      const lastPay = inv.payments.filter((p) => p.paid).map((p) => p.date).sort().at(-1);
       const boss = {
         id: `card-${card.id}-${key}`, card, key, inv,
         name: `Fatura ${card.name} (${monthShort(key)}/${key.slice(2, 4)})`,
@@ -831,7 +945,7 @@ export function cardBosses(cards, transactions, today = todayISO()) {
       };
       boss.phase = bossPhase(boss.hp, boss.maxHp);
       if (inv.remaining > 0) active.push(boss);
-      else if (lastPay && lastPay > inv.due) defeated.push({ ...boss, defeatedAt: lastPay });
+      else if (lastPay && lastPay > inv.payBy) defeated.push({ ...boss, defeatedAt: lastPay });
     }
   }
   return { active, defeated };
