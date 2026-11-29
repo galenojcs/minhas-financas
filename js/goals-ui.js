@@ -1,8 +1,7 @@
 // Tela e formulários dos objetivos.
-import * as db from './db.js?v=33';
-import * as core from './core.js?v=33';
-import { $, centsToInput, closeSheet, emptyState, esc, focusSoon, openSheet, state, toast } from './ui.js?v=33';
-import { render } from './views.js?v=33';
+import * as db from './db.js?v=34';
+import * as core from './core.js?v=34';
+import { $, centsToInput, closeSheet, emptyState, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=34';
 
 export function goalSubtitle(g, p) {
   if (p.status === 'done') return '🎉 Objetivo alcançado!';

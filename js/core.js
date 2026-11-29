@@ -1025,6 +1025,82 @@ export function cardBosses(cards, transactions, today = todayISO()) {
   return { active, defeated };
 }
 
+// ---- Montar registros (os formulários só salvam o que sai daqui) ---------
+// Antes ficavam dentro das telas, sem teste; foi ali que nasceram erros.
+
+// Pagamento de fatura. Com data futura fica agendado (paid: false): só sai
+// do saldo atual quando for marcado como pago.
+export function invoicePayment(card, key, { amount, accountId, date, today = todayISO() }) {
+  return {
+    id: uid(), createdAt: Date.now(), type: 'invoice', paid: !!date && date <= today,
+    amount, accountId, cardId: card.id, invoiceKey: key, date, description: `Fatura ${card.name}`,
+  };
+}
+
+// Parcelamento de fatura: o banco quita a fatura (registro sem conta) e a
+// dívida passa a lembrar o valor parcelado (para separar juros de devolução).
+export function financeInvoice(debt, inv, today = todayISO()) {
+  const updated = { ...debt, financed: inv.remaining, financedInvoice: { cardId: inv.card.id, key: inv.key } };
+  const record = {
+    id: uid(), createdAt: Date.now(), type: 'invoice', financed: true, paid: true,
+    amount: inv.remaining, accountId: null, cardId: inv.card.id, invoiceKey: inv.key,
+    date: today, description: `Fatura ${inv.card.name} parcelada`, debtId: debt.id, tags: [],
+  };
+  return { debt: updated, record };
+}
+
+// Ao salvar uma dívida: as parcelas pagas ficam; as pendentes são refeitas
+// com os dados novos (valor, quantidade, conta...).
+export function rebuildDebtInstallments(debt, installments, today = todayISO()) {
+  const paidInApp = installments.filter((t) => t.paid);
+  const remove = installments.filter((t) => !t.paid);
+  const left = Math.max(0, debt.installments - (debt.paidBefore || 0) - (debt.amortizedCount || 0) - paidInApp.length);
+  const firstDue = remove[0]?.date || (paidInApp.length ? addMonthsISO(paidInApp.at(-1).date, 1) : debt.firstDue);
+  const add = buildDebtInstallments(debt, { fromIndex: (debt.paidBefore || 0) + paidInApp.length + 1, count: left, firstDue, today });
+  return { remove, add };
+}
+
+// Golpe crítico (amortização): paga `paid` e o banco tira as `count` últimas
+// parcelas. Numa fatura parcelada, a parte que devolve a fatura não é gasto novo.
+export function amortize(debt, pending, { paid, count, accountId, date }) {
+  const removed = pending.slice(pending.length - count);
+  const damage = removed.reduce((s, t) => s + t.amount, 0);
+  const extra = {
+    id: uid(), createdAt: Date.now(), type: 'expense', amount: paid,
+    description: `Amortização ${debt.name}`, categoryId: DEBT_CATEGORY_ID,
+    accountId, cardId: null, toAccountId: null, date, paid: true, tags: [],
+    debtId: debt.id, debtExtra: true,
+  };
+  const principal = Math.min(paid, removed.reduce((s, t) => s + (t.principal || 0), 0));
+  if (principal) extra.principal = principal;
+  return { removed, damage, extra, debt: { ...debt, amortizedCount: (debt.amortizedCount || 0) + count } };
+}
+
+// Linhas escolhidas na importação de extrato → lançamentos. dest: id da
+// conta ou "card:<id>". Sem id do banco (CSV), o importId é feito com data,
+// valor e descrição, para reconhecer o repetido numa próxima importação.
+export function statementRecords(rows, dest) {
+  const cardId = dest.startsWith('card:') ? dest.slice(5) : null;
+  return rows.map((r) => ({
+    id: uid(), createdAt: Date.now(), type: r.type, amount: r.value,
+    description: r.description.slice(0, 80), date: r.date, categoryId: r.categoryId,
+    accountId: cardId ? null : dest, cardId, toAccountId: null, paid: true, tags: [],
+    importId: r.importId || `imp:${r.date}:${r.amount}:${normalizeText(r.description)}`,
+  }));
+}
+
+// Erro do formulário de dívida (ou null). isNew: cadastro novo (pede o
+// vencimento da próxima parcela e não aceita "já paguei todas").
+export function debtFormError(v, { isNew = true } = {}) {
+  if (!v.name) return 'Dê um nome para a dívida.';
+  if (!Number.isFinite(v.installmentValue) || v.installmentValue <= 0) return 'Informe o valor da parcela.';
+  if (!(v.installments >= 1)) return 'Informe o total de parcelas.';
+  if (isNew && v.paidBefore >= v.installments) return 'Já pagou todas? Então esse chefão já foi derrotado! 🏆';
+  if (isNew && !/^\d{4}-\d{2}-\d{2}$/.test(v.firstDue || '')) return 'Informe o vencimento da próxima parcela.';
+  if (!v.accountId) return 'Escolha a conta.';
+  return null;
+}
+
 // Ordem sugerida de ataque: rotativo do cartão primeiro (o mais caro).
 // avalanche = maior juro primeiro; bola de neve = menor vida primeiro.
 export function attackOrder(debtStatuses, method = 'avalanche') {

@@ -1,0 +1,49 @@
+// Linha de um lançamento (lista, faturas, chefões, contas a vencer).
+// Fica à parte para formulários e Arena usarem sem importar views.js.
+import * as core from './core.js?v=34';
+import { accById, cardById, catById, esc, state } from './ui.js?v=34';
+
+export function txRow(t) {
+  const onCard = core.isCardPurchase(t);
+  let c;
+  let where;
+  if (t.type === 'transfer') {
+    const into = core.isInvestment(accById(t.toAccountId));
+    const out = core.isInvestment(accById(t.accountId));
+    c = into && !out ? { name: 'Aplicação', icon: '📈', color: '#2e9d6a' }
+      : out && !into ? { name: 'Resgate', icon: '💰', color: '#c9a227' }
+        : { name: 'Transferência', icon: '🔁', color: '#5b6cf0' };
+    where = `${esc(accById(t.accountId).name)} → ${esc(accById(t.toAccountId).name)}`;
+  } else if (t.type === 'yield') {
+    c = t.amount >= 0 ? { name: 'Rendimento', icon: '📈', color: '#2e9d6a' } : { name: 'Desvalorização', icon: '📉', color: '#e0506b' };
+    where = esc(accById(t.accountId).name);
+  } else if (t.type === 'invoice') {
+    const card = cardById(t.cardId);
+    c = { name: `Fatura ${card.name}`, icon: '💳', color: card.color };
+    const from = t.financed ? `⚔️ ${state.debts.find((d) => d.id === t.debtId)?.name || 'Parcelamento'}` : accById(t.accountId).name;
+    where = `${esc(from)} → ${esc(card.icon)} ${esc(card.name)} (${core.monthShort(t.invoiceKey)})`;
+  } else {
+    c = catById(t.categoryId);
+    where = `${esc(c.name)} · ${onCard ? `${esc(cardById(t.cardId).icon)} ${esc(cardById(t.cardId).name)}` : esc(accById(t.accountId).name)}`;
+  }
+  const isYield = t.type === 'yield';
+  const sign = t.type === 'income' || (isYield && t.amount > 0) ? '+' : t.type === 'expense' || (isYield && t.amount < 0) ? '−' : '';
+  const amtClass = isYield ? (t.amount < 0 ? 'expense' : 'income') : t.type;
+  const series = core.seriesLabel(t);
+  // Compras no cartão e faturas parceladas não têm "pago/pendente": quem diz
+  // isso é a fatura. Pagamento de fatura pode estar agendado (data futura).
+  const togglable = !onCard && !t.financed && !isYield;
+  const late = togglable && !t.paid && core.isLate(t.date);
+  const payLabel = t.paid ? 'Marcar como pendente' : (t.type === 'income' ? 'Marcar como recebido' : 'Marcar como pago');
+  return `<div class="tx ${togglable && !t.paid ? 'pending' : ''}">
+    <button class="tx-main" data-edit="${esc(t.id)}">
+      <span class="ico" style="background:${c.color}22">${esc(c.icon)}</span>
+      <span class="info"><strong>${esc(t.description || c.name)}${series ? ` <em class="tag">${esc(series)}</em>` : ''}</strong>
+        <span>${where} · ${core.formatDate(t.date)}${late ? ` · <b class="expense">${t.type === 'income' ? 'atrasado' : 'vencido'}</b>` : ''}${t.tags?.length ? ` · <span class="tx-tags">${t.tags.map((x) => `#${esc(x)}`).join(' ')}</span>` : ''}</span></span>
+      <span class="amt ${amtClass}">${sign} ${core.formatMoney(Math.abs(t.amount))}</span>
+    </button>
+    ${togglable
+      ? `<button class="pay-btn ${t.paid ? 'on' : ''}" data-toggle="${esc(t.id)}" aria-label="${payLabel}" title="${payLabel}">${t.paid ? '✓' : ''}</button>`
+      : `<span class="pay-btn card-mark" title="${isYield ? 'Rendimento' : onCard ? 'Compra no cartão' : 'Pagamento de fatura'}" aria-hidden="true">${isYield ? '📈' : '💳'}</span>`}
+  </div>`;
+}

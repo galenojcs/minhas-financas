@@ -1,6 +1,6 @@
 // Estado do app e peças de interface usadas por todas as telas
 // (painel inferior, aviso rápido, formatação).
-import * as core from './core.js?v=33';
+import * as core from './core.js?v=34';
 
 export const $ = (sel) => document.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,6 +43,13 @@ export const accById = (id) => state.accounts.find((a) => a.id === id)
 export const monthTx = () => core.byMonth(state.transactions, state.month);
 
 // ---- Renderização -------------------------------------------------------
+
+// Redesenhar a tela: views.js registra quem desenha (setRenderer). Os outros
+// módulos chamam render() daqui, sem importar views.js (que importa todos
+// eles: isso criava dependências circulares).
+let renderer = null;
+export function setRenderer(fn) { renderer = fn; }
+export function render() { renderer?.(); }
 
 export function emptyState(emoji, text) {
   return `<div class="empty"><span class="emoji">${emoji}</span>${text}</div>`;

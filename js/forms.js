@@ -1,31 +1,16 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=33';
-import * as core from './core.js?v=33';
-import { afterHit, openDebtForm } from './arena.js?v=33';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, focusSoon, openSheet, PAID_LABEL, planFor, state, toast } from './ui.js?v=33';
-import { render, txRow } from './views.js?v=33';
+import * as db from './db.js?v=34';
+import * as core from './core.js?v=34';
+// forms e arena se importam (um abre o formulário do outro). É seguro: só
+// funções chamadas depois do carregamento, nada usado na hora da importação.
+import { afterHit, openDebtForm } from './arena.js?v=34';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=34';
+import { txRow } from './rows.js?v=34';
 
-export function openTransactionForm(existing, preset = {}) {
-  if (existing?.type === 'invoice') return openInvoicePaymentDetail(existing);
-  if (existing?.type === 'yield') return openYieldDetail(existing);
-  const today = core.todayISO();
-  const defaultDate = state.month === core.monthKey(today) ? today : `${state.month}-01`;
-  const form = existing ? { ...existing } : {
-    type: 'expense', amount: 0, description: '', categoryId: '',
-    accountId: state.accounts[0].id, toAccountId: state.accounts[1]?.id || '',
-    date: defaultDate, paid: defaultDate <= today, ...preset,
-  };
-  let paidTouched = !!existing;
+// HTML do formulário de lançamento (novo ou edição).
+function transactionFormHtml(form, existing, tagSuggest) {
   const isSeries = !!existing?.seriesId;
-
-  const catsHtml = () => state.categories
-    .filter((c) => c.type === form.type)
-    .map((c) => `<button type="button" data-cat="${esc(c.id)}" class="${form.categoryId === c.id ? 'on' : ''}">
-      <span class="e">${esc(c.icon)}</span>${esc(c.name)}</button>`).join('');
-
-  const tagSuggest = core.allTags(state.transactions).slice(0, 8);
-  const title = existing ? 'Editar lançamento' : 'Novo lançamento';
-  openSheet(title, `
+  return `
     <form id="tx-form" novalidate>
       <div class="field"><div class="segmented three">
         <button type="button" data-type="expense">Despesa</button>
@@ -74,7 +59,81 @@ export function openTransactionForm(existing, preset = {}) {
       ${existing ? `<button class="btn danger" type="button" id="f-delete">Excluir lançamento</button>
         ${isSeries ? '<button class="btn danger" type="button" id="f-delete-next">Excluir este e os próximos da série</button>' : ''}` : ''}
       <button class="btn secondary" type="button" data-close>Cancelar</button>
-    </form>`);
+    </form>`;
+}
+
+// Lê o formulário de lançamento, valida e salva (com a série, se repetir).
+async function saveTransactionForm(form, existing) {
+  const transfer = form.type === 'transfer';
+  const source = $('#f-account').value;
+  const cardId = source.startsWith('card:') ? source.slice(5) : null;
+  const record = {
+    ...form,
+    id: existing?.id || core.uid(),
+    createdAt: existing?.createdAt || Date.now(),
+    amount: core.parseAmount($('#f-amount').value),
+    description: $('#f-desc').value.trim(),
+    date: $('#f-date').value,
+    accountId: cardId ? null : source,
+    cardId,
+    toAccountId: transfer ? $('#f-to').value : null,
+    categoryId: transfer ? null : form.categoryId,
+    tags: core.parseTags($('#f-tags').value),
+    paid: cardId ? true : $('#f-paid').checked,
+  };
+  const errors = core.validateTransaction(record);
+  if (errors.length) { $('#f-errors').innerHTML = errors.map(esc).join('<br>'); return; }
+
+  let records = [record];
+  if (!existing) {
+    const mode = $('#f-repeat').value;
+    const count = Math.max(2, Math.min(120, parseInt($('#f-count').value, 10) || 2));
+    const seriesErr = core.seriesError(record.amount, mode, count);
+    if (seriesErr) { $('#f-errors').textContent = seriesErr; return; }
+    records = core.buildSeries(record, mode, count);
+    if (cardId) records.forEach((r) => { r.paid = true; });
+  }
+  await db.putMany('transactions', records);
+  const ids = new Set(records.map((r) => r.id));
+  state.transactions = state.transactions.filter((x) => !ids.has(x.id)).concat(records);
+  state.month = core.monthKey(record.date);
+  closeSheet(); render();
+  toast(existing ? 'Lançamento atualizado' : records.length > 1 ? `${records.length} lançamentos criados` : 'Lançamento salvo');
+}
+
+// Exclui um lançamento (ou ele e os próximos da mesma série).
+async function deleteTransaction(existing, { andNext = false } = {}) {
+  const ids = andNext
+    ? state.transactions.filter((x) => x.seriesId === existing.seriesId && x.seriesIndex >= existing.seriesIndex).map((x) => x.id)
+    : [existing.id];
+  const question = andNext ? `Excluir ${ids.length} lançamento(s) desta série (este e os próximos)?` : 'Excluir este lançamento?';
+  if (!confirm(question)) return;
+  await db.removeMany('transactions', ids);
+  state.transactions = state.transactions.filter((x) => !ids.includes(x.id));
+  closeSheet(); render();
+  toast(andNext ? `${ids.length} lançamento(s) excluído(s)` : 'Lançamento excluído');
+}
+
+export function openTransactionForm(existing, preset = {}) {
+  if (existing?.type === 'invoice') return openInvoicePaymentDetail(existing);
+  if (existing?.type === 'yield') return openYieldDetail(existing);
+  const today = core.todayISO();
+  const defaultDate = state.month === core.monthKey(today) ? today : `${state.month}-01`;
+  const form = existing ? { ...existing } : {
+    type: 'expense', amount: 0, description: '', categoryId: '',
+    accountId: state.accounts[0].id, toAccountId: state.accounts[1]?.id || '',
+    date: defaultDate, paid: defaultDate <= today, ...preset,
+  };
+  let paidTouched = !!existing;
+  const isSeries = !!existing?.seriesId;
+
+  const catsHtml = () => state.categories
+    .filter((c) => c.type === form.type)
+    .map((c) => `<button type="button" data-cat="${esc(c.id)}" class="${form.categoryId === c.id ? 'on' : ''}">
+      <span class="e">${esc(c.icon)}</span>${esc(c.name)}</button>`).join('');
+
+  const tagSuggest = core.allTags(state.transactions).slice(0, 8);
+  openSheet(existing ? 'Editar lançamento' : 'Novo lançamento', transactionFormHtml(form, existing, tagSuggest));
 
   const formEl = $('#tx-form');
 
@@ -235,60 +294,13 @@ export function openTransactionForm(existing, preset = {}) {
       refreshDebtHint();
       return;
     }
-    if (e.target.id === 'f-delete') {
-      if (!confirm('Excluir este lançamento?')) return;
-      await db.remove('transactions', existing.id);
-      state.transactions = state.transactions.filter((x) => x.id !== existing.id);
-      closeSheet(); render(); toast('Lançamento excluído');
-    }
-    if (e.target.id === 'f-delete-next') {
-      const ids = state.transactions
-        .filter((x) => x.seriesId === existing.seriesId && x.seriesIndex >= existing.seriesIndex)
-        .map((x) => x.id);
-      if (!confirm(`Excluir ${ids.length} lançamento(s) desta série (este e os próximos)?`)) return;
-      await db.removeMany('transactions', ids);
-      state.transactions = state.transactions.filter((x) => !ids.includes(x.id));
-      closeSheet(); render(); toast(`${ids.length} lançamento(s) excluído(s)`);
-    }
+    if (e.target.id === 'f-delete') return deleteTransaction(existing);
+    if (e.target.id === 'f-delete-next') return deleteTransaction(existing, { andNext: true });
   });
 
-  formEl.addEventListener('submit', async (e) => {
+  formEl.addEventListener('submit', (e) => {
     e.preventDefault();
-    const transfer = form.type === 'transfer';
-    const source = $('#f-account').value;
-    const cardId = source.startsWith('card:') ? source.slice(5) : null;
-    const record = {
-      ...form,
-      id: existing?.id || core.uid(),
-      createdAt: existing?.createdAt || Date.now(),
-      amount: core.parseAmount($('#f-amount').value),
-      description: $('#f-desc').value.trim(),
-      date: $('#f-date').value,
-      accountId: cardId ? null : source,
-      cardId,
-      toAccountId: transfer ? $('#f-to').value : null,
-      categoryId: transfer ? null : form.categoryId,
-      tags: core.parseTags($('#f-tags').value),
-      paid: cardId ? true : $('#f-paid').checked,
-    };
-    const errors = core.validateTransaction(record);
-    if (errors.length) { $('#f-errors').innerHTML = errors.map(esc).join('<br>'); return; }
-
-    let records = [record];
-    if (!existing) {
-      const mode = $('#f-repeat').value;
-      const count = Math.max(2, Math.min(120, parseInt($('#f-count').value, 10) || 2));
-      const seriesErr = core.seriesError(record.amount, mode, count);
-      if (seriesErr) { $('#f-errors').textContent = seriesErr; return; }
-      records = core.buildSeries(record, mode, count);
-      if (cardId) records.forEach((r) => { r.paid = true; });
-    }
-    await db.putMany('transactions', records);
-    const ids = new Set(records.map((r) => r.id));
-    state.transactions = state.transactions.filter((x) => !ids.has(x.id)).concat(records);
-    state.month = core.monthKey(record.date);
-    closeSheet(); render();
-    toast(existing ? 'Lançamento atualizado' : records.length > 1 ? `${records.length} lançamentos criados` : 'Lançamento salvo');
+    saveTransactionForm(form, existing);
   });
 }
 
@@ -627,14 +639,9 @@ export function openPayInvoice(card, key) {
   $('#p-back').addEventListener('click', () => openCardSheet(card.id, key));
   $('#pay-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const date = $('#p-date').value;
-    const record = {
-      // Com data futura fica agendado: só sai do saldo atual quando for marcado como pago.
-      id: core.uid(), createdAt: Date.now(), type: 'invoice', paid: !!date && date <= core.todayISO(),
-      amount: core.parseAmount($('#p-amount').value),
-      accountId: $('#p-account').value, cardId: card.id, invoiceKey: key,
-      date: $('#p-date').value, description: `Fatura ${card.name}`,
-    };
+    const record = core.invoicePayment(card, key, {
+      amount: core.parseAmount($('#p-amount').value), accountId: $('#p-account').value, date: $('#p-date').value,
+    });
     const errors = core.validateTransaction(record);
     if (errors.length) { $('#p-errors').innerHTML = errors.map(esc).join('<br>'); return; }
     await db.put('transactions', record);

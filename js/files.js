@@ -1,10 +1,9 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=33';
-import * as core from './core.js?v=33';
-import * as statement from './statement.js?v=33';
-import { load } from './app.js?v=33';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, state, toast } from './ui.js?v=33';
-import { render } from './views.js?v=33';
+import * as db from './db.js?v=34';
+import * as core from './core.js?v=34';
+import * as statement from './statement.js?v=34';
+import { load } from './data.js?v=34';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=34';
 
 export async function exportBackup() {
   const data = await db.exportAll();
@@ -147,13 +146,7 @@ export function openImportPreview(fileName, format, items, skipped = 0) {
   });
 
   $('#imp-go').addEventListener('click', async () => {
-    const cardId = ctx.dest.startsWith('card:') ? ctx.dest.slice(5) : null;
-    const records = rows.filter((r) => r.checked).map((r) => ({
-      id: core.uid(), createdAt: Date.now(), type: r.type, amount: r.value,
-      description: r.description.slice(0, 80), date: r.date, categoryId: r.categoryId,
-      accountId: cardId ? null : ctx.dest, cardId, toAccountId: null, paid: true, tags: [],
-      importId: r.importId || `imp:${r.date}:${r.amount}:${core.normalizeText(r.description)}`,
-    }));
+    const records = core.statementRecords(rows.filter((r) => r.checked), ctx.dest);
     const bad = records.filter((rec) => core.validateTransaction(rec).length);
     if (bad.length) { alert(`${bad.length} linha(s) sem categoria ou com valor inválido. Confira e tente de novo.`); return; }
     await db.putMany('transactions', records);

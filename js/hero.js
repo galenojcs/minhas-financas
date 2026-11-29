@@ -6,8 +6,8 @@
 // (simulação de pagamento extra).
 import {
   byMonth, summarize, monthKey, shiftMonth, todayISO, isCardPurchase, lateEstimate, isLate, spentValue, nextBusinessDay,
-  goalProgress, debtStatus, cardBosses, planExpenses, planTotals, addMonthsISO,
-} from './core.js?v=33';
+  goalProgress, debtStatus, cardBosses, cardInvoices, planExpenses, planTotals, addMonthsISO,
+} from './core.js?v=34';
 
 const phaseOf = (ratio) => (ratio <= 0 ? 'dead' : ratio > 0.66 ? 'full' : ratio > 0.33 ? 'hurt' : 'weak');
 
@@ -94,20 +94,34 @@ const endOfDayMs = (iso) => dayMs(iso).end;
 
 // Meses (já fechados) em que todas as contas agendadas foram pagas em dia.
 // Conta agendada = lançada antes do vencimento (createdAt < data).
-export function monthsAllOnTime(transactions, key) {
+// Faturas de cartão também contam: em dia = quitada até o próximo dia útil
+// depois do vencimento, sem parcelamento. Parcelas de consignado (desconto
+// em folha) não contam: são pagas sozinhas, sem depender da pessoa.
+export function monthsAllOnTime(transactions, key, { cards = [], debts = [], today = todayISO() } = {}) {
+  const payroll = new Set(debts.filter((d) => d.payroll).map((d) => d.id));
   const months = new Map();
+  const mark = (m, onTime) => months.set(m, (months.get(m) ?? true) && onTime);
   for (const t of transactions) {
-    if (t.type !== 'expense' || isCardPurchase(t)) continue;
+    if (t.type !== 'expense' || isCardPurchase(t) || payroll.has(t.debtId)) continue;
     const m = monthKey(t.date);
     if (m >= key || !(t.createdAt < dayMs(t.date).start)) continue;
     // Em dia = pago até o vencimento ou o próximo dia útil (venceu no sábado, pagou na segunda).
-    const onTime = t.paid && (!(t.updatedAt > 1) || t.updatedAt <= endOfDayMs(nextBusinessDay(t.date)));
-    months.set(m, (months.get(m) ?? true) && onTime);
+    mark(m, t.paid && (!(t.updatedAt > 1) || t.updatedAt <= endOfDayMs(nextBusinessDay(t.date))));
+  }
+  for (const card of cards) {
+    for (const inv of cardInvoices(card, transactions, today).values()) {
+      const m = monthKey(inv.due);
+      if (!inv.total || m >= key) continue;
+      const lastPay = inv.payments.map((p) => p.date).sort().at(-1);
+      const settled = inv.remaining === 0 && !inv.financed && inv.payments.every((p) => p.paid);
+      mark(m, settled && (!lastPay || lastPay <= inv.payBy));
+    }
   }
   return [...months.values()].filter(Boolean).length;
 }
 
 const BOSS_XP = { lacaio: 100, elite: 250, chefao: 500, final: 1000 };
+const LATE_INVOICE_XP = 25;
 export const LEVEL_TITLES = ['Aprendiz', 'Aventureiro', 'Guardião do orçamento', 'Caçador de juros', 'Cavaleiro', 'Mestre das finanças', 'Lenda'];
 
 export const xpForLevel = (level) => 50 * (level - 1) * level;
@@ -124,14 +138,18 @@ export function heroProgress({ transactions, plans, cards, debts, goals }, key =
   const statuses = debts.map((d) => debtStatus(d, transactions, today));
   const defeatedDebts = statuses.filter((s) => s.defeated);
   const defeatedCards = cardBosses(cards, transactions, today).defeated;
-  const installmentsPaid = transactions.filter((t) => t.debtId && t.type === 'expense' && !t.debtExtra && t.paid).length;
+  // Parcela de consignado é paga sozinha: não vale experiência.
+  const payroll = new Set(debts.filter((d) => d.payroll).map((d) => d.id));
+  const installmentsPaid = transactions.filter((t) => t.debtId && t.type === 'expense' && !t.debtExtra && t.paid && !payroll.has(t.debtId)).length;
   const goalsDone = goals.filter((g) => goalProgress(g, today).status === 'done').length;
   const budgetMonths = monthsWithinBudget(transactions, plans, cards, key);
-  const onTimeMonths = monthsAllOnTime(transactions, key);
+  const onTimeMonths = monthsAllOnTime(transactions, key, { cards, debts, today });
 
   const sources = [
     { label: 'Chefões derrotados', count: defeatedDebts.length, xp: defeatedDebts.reduce((s, x) => s + (BOSS_XP[x.tier.key] || 100), 0) },
-    { label: 'Faturas atrasadas quitadas', count: defeatedCards.length, xp: defeatedCards.length * 150 },
+    // Pagar a fatura em dia vale mais (conta em "Meses com contas em dia"):
+    // quitar a atrasada rende pouco, para o jogo não premiar o atraso.
+    { label: 'Faturas atrasadas quitadas', count: defeatedCards.length, xp: defeatedCards.length * LATE_INVOICE_XP },
     { label: 'Parcelas pagas', count: installmentsPaid, xp: installmentsPaid * 10 },
     { label: 'Objetivos alcançados', count: goalsDone, xp: goalsDone * 200 },
     { label: 'Meses dentro do orçamento', count: budgetMonths, xp: budgetMonths * 150 },
@@ -148,7 +166,7 @@ export function heroProgress({ transactions, plans, cards, debts, goals }, key =
       how: shield.goal ? 'Junte na reserva o equivalente a 1 mês de gastos (3 = ferro, 6 = ouro).' : 'Marque um objetivo como reserva de emergência.',
       progress: shield.goal ? `${(Math.floor(shield.months * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mês(es)` : '—' },
     { key: 'helmet', icon: '🪖', name: 'Elmo', got: budgetMonths >= 3, how: 'Feche 3 meses dentro do planejamento.', progress: `${Math.min(budgetMonths, 3)}/3` },
-    { key: 'boots', icon: '👢', name: 'Botas', got: onTimeMonths >= 1, how: 'Feche um mês com todas as contas agendadas pagas em dia.', progress: `${Math.min(onTimeMonths, 1)}/1` },
+    { key: 'boots', icon: '👢', name: 'Botas', got: onTimeMonths >= 1, how: 'Feche um mês com todas as contas agendadas e faturas pagas em dia.', progress: `${Math.min(onTimeMonths, 1)}/1` },
     { key: 'cape', icon: '🧥', name: 'Capa', got: lvl.level >= 5, how: 'Chegue ao nível 5.', progress: `nível ${lvl.level}/5` },
   ];
   const gear = {

@@ -53,7 +53,9 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 | `js/hero.js` + `js/hero-art.js` | Regras e desenhos do herói |
 | `img/herois/`, `img/chefoes/` | Ilustrações dos personagens (WebP com fundo transparente) |
 | `design/` | Arte original (`personagens.jpg`) e `recortar.py`, que gera as imagens de `img/` |
-| `js/app.js` | Ponto de entrada: carrega os dados, liga os eventos e começa |
+| `js/app.js` | Ponto de entrada: liga os eventos e começa (importá-lo inicia o app) |
+| `js/data.js` | Carrega os dados do aparelho para a memória, com as correções de versões antigas |
+| `js/rows.js` | Linha de um lançamento (usada na lista, nas faturas e na Arena) |
 | `js/ui.js` | Estado do app, painel inferior, avisos e tema |
 | `js/views.js` | Telas principais (início, lançamentos, calendário, relatórios, contas, orçamento, ajustes) |
 | `js/forms.js` | Formulários de lançamento, conta, cartão, fatura, planejamento e categorias |

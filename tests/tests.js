@@ -654,6 +654,51 @@ test('meses no orçamento contam compras de 2 meses antes (pela data da fatura)'
   eq(hero.monthsWithinBudget([buy], plan(2000), [c2], '2026-04'), 1);
 });
 
+// ---- Organização (análise da frente 8) ----------------------------------
+
+test('XP: fatura paga em dia conta; atrasada vale pouco; consignado não conta', () => {
+  const c = { id: 'c', closingDay: 5, dueDay: 12 }; // fatura de março vence 12/03/2026 (quinta)
+  const buy = tx({ amount: 1000, date: '2026-02-10', accountId: null, cardId: 'c' });
+  const pay = (date) => tx({ type: 'invoice', amount: 1000, date, cardId: 'c', invoiceKey: '2026-03', categoryId: null });
+  const opts = { cards: [c], today: '2026-05-01' };
+  eq(hero.monthsAllOnTime([buy, pay('2026-03-12')], '2026-05', opts), 1, 'paga no vencimento');
+  eq(hero.monthsAllOnTime([buy, pay('2026-03-20')], '2026-05', opts), 0, 'paga depois do vencimento');
+  eq(hero.monthsAllOnTime([buy], '2026-05', opts), 0, 'não paga');
+  const late = hero.heroProgress({ transactions: [buy, pay('2026-03-20')], plans: new Map(), cards: [c], debts: [], goals: [] }, '2026-05', '2026-05-01');
+  eq(late.sources[1].xp, 25, 'quitar a atrasada rende pouco');
+  const payroll = { id: 'p', payroll: true };
+  const inst = tx({ amount: 500, date: '2026-03-10', debtId: 'p', createdAt: new Date('2026-03-01T10:00:00').getTime(), updatedAt: new Date('2026-03-25T10:00:00').getTime() });
+  eq(hero.monthsAllOnTime([inst], '2026-05', { debts: [payroll] }), 0, 'consignado pago sozinho não atrapalha nem ajuda');
+  const p = hero.heroProgress({ transactions: [inst], plans: new Map(), cards: [], debts: [payroll], goals: [] }, '2026-05', '2026-05-01');
+  eq(p.sources[2].count, 0, 'parcela de consignado não vale XP');
+});
+
+test('montar registros: pagamento de fatura e extrato importado', () => {
+  const p = core.invoicePayment({ id: 'c', name: 'Roxo' }, '2026-03', { amount: 500, accountId: 'a', date: '2026-03-20', today: '2026-03-10' });
+  eq([p.type, p.paid, p.cardId, p.invoiceKey, p.description], ['invoice', false, 'c', '2026-03', 'Fatura Roxo'], 'data futura fica agendado');
+  eq(core.validateTransaction(p), []);
+  const rows = [{ type: 'expense', value: 1250, description: 'PADARIA', date: '2026-03-01', categoryId: 'cx', amount: -1250, importId: '' }];
+  const [acc] = core.statementRecords(rows, 'a');
+  eq([acc.accountId, acc.cardId, acc.importId], ['a', null, 'imp:2026-03-01:-1250:padaria']);
+  const [onCard] = core.statementRecords(rows, 'card:c');
+  eq([onCard.accountId, onCard.cardId], [null, 'c']);
+});
+
+test('montar registros: parcelar fatura, refazer parcelas e amortizar', () => {
+  const inv = { remaining: 100000, card: { id: 'c', name: 'Roxo' }, key: '2026-03' };
+  const base = { id: 'd', name: 'Parcelamento', kind: 'fatura', installments: 10, installmentValue: 13000, paidBefore: 0, firstDue: '2026-04-10', accountId: 'a' };
+  const { debt, record } = core.financeInvoice(base, inv, '2026-03-20');
+  eq([debt.financed, debt.financedInvoice, record.financed, record.accountId, record.debtId], [100000, { cardId: 'c', key: '2026-03' }, true, null, 'd']);
+  const first = core.rebuildDebtInstallments(debt, [], '2026-03-20');
+  eq([first.remove.length, first.add.length, first.add[0].date, first.add[0].principal], [0, 10, '2026-04-10', 10000]);
+  first.add[0].paid = true;
+  const again = core.rebuildDebtInstallments({ ...debt, installmentValue: 12000 }, first.add, '2026-03-20');
+  eq([again.remove.length, again.add.length, again.add[0].seriesIndex, again.add[0].date, again.add[0].amount], [9, 9, 2, '2026-05-10', 12000], 'paga fica; pendentes refeitas');
+  const pending = first.add.slice(1);
+  const hit = core.amortize(debt, pending, { paid: 20000, count: 2, accountId: 'a', date: '2026-04-15' });
+  eq([hit.removed.map((t) => t.seriesIndex), hit.damage, hit.extra.principal, hit.debt.amortizedCount], [[9, 10], 26000, 20000, 2]);
+});
+
 // ---- Banco de dados (num banco de teste à parte) ------------------------
 
 const backupFixture = async () => {
