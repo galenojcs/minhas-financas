@@ -1,14 +1,14 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
-import * as db from './db.js?v=25';
-import * as core from './core.js?v=25';
-import { GOOGLE_CLIENT_ID } from './config.js?v=25';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=25';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=25';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=25';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=25';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=25';
-import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=25';
-import { listResultsHtml, openListFilters, render } from './views.js?v=25';
+import * as db from './db.js?v=26';
+import * as core from './core.js?v=26';
+import { GOOGLE_CLIENT_ID } from './config.js?v=26';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=26';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=26';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=26';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=26';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=26';
+import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=26';
+import { listResultsHtml, openListFilters, render } from './views.js?v=26';
 
 // ---- Carregar dados -----------------------------------------------------
 
@@ -35,14 +35,7 @@ export async function load({ touchDefaults = false } = {}) {
   // Lançamentos de versões antigas (ou de backups antigos) não tinham conta
   // nem situação: vão para a primeira conta e contam como pagos.
   state.transactions = await db.getAll('transactions');
-  const validIds = new Set(state.accounts.map((a) => a.id));
-  const fixed = [];
-  for (const t of state.transactions) {
-    let changed = false;
-    if (!core.withoutAccount(t) && (!t.accountId || !validIds.has(t.accountId))) { t.accountId = state.accounts[0].id; changed = true; }
-    if (typeof t.paid !== 'boolean') { t.paid = true; changed = true; }
-    if (changed) fixed.push(t);
-  }
+  const fixed = core.repairTransactions(state.transactions, state.accounts);
   if (fixed.length) await db.putMany('transactions', fixed, { touch: false });
 
   // Planejamentos por mês. Os limites da versão antiga (iguais para todos os

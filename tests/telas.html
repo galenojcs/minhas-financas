@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teste das telas · Minhas Finanças</title>
+  <style>
+    body { font: 15px/1.45 system-ui, sans-serif; margin: 20px; color: #1b2233; background: #f4f6fb; }
+    h1 { font-size: 1.2rem; }
+    #summary { font-weight: 700; padding: 10px 14px; border-radius: 10px; background: #fff; }
+    #summary.ok { color: #1c7c4d; } #summary.fail { color: #c0392b; }
+    li { margin: 2px 0; } .fail { color: #c0392b; } .ok { color: #1c7c4d; }
+    pre { white-space: pre-wrap; margin: 2px 0 8px 18px; font-size: .85rem; }
+    iframe { width: 390px; height: 760px; border: 1px solid #ccd; border-radius: 12px; background: #fff; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Teste das telas</h1>
+  <p>Abre o app de verdade com dados de exemplo (num banco à parte: seus dados não são tocados), passa por todas as
+    telas e abre os painéis principais. Qualquer erro aparece aqui.</p>
+  <div id="summary">Rodando…</div>
+  <ul id="results"></ul>
+  <iframe id="app" title="App em teste"></iframe>
+  <script type="module">
+    import * as db from '../js/db.js';
+
+    const results = [];
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const frame = document.getElementById('app');
+    let errors = [];
+
+    // ---- Dados de exemplo ---------------------------------------------------
+    const today = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const day = (offset) => iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset));
+    const base = { createdAt: 1, tags: [], toAccountId: null, cardId: null, paid: true };
+
+    await db.useDatabase('teste-telas');
+    await db.deleteTestDatabase();
+    await db.putMany('accounts', [
+      { id: 'acc-carteira', name: 'Carteira', icon: '👛', color: '#c9a227', initialBalance: 50000, createdAt: 1 },
+      { id: 'inv', kind: 'investment', name: 'CDB', icon: '📈', color: '#2e9d6a', initialBalance: 100000, createdAt: 2 },
+    ]);
+    await db.put('cards', { id: 'k', name: 'Cartão', icon: '💳', color: '#7a3fd1', limit: 300000, closingDay: 5, dueDay: 12, payAccountId: 'acc-carteira', createdAt: 1 });
+    await db.putMany('transactions', [
+      { ...base, id: 't1', type: 'income', amount: 500000, description: 'Salário', categoryId: 'cat-salario', accountId: 'acc-carteira', date: day(-3), tags: ['trabalho'] },
+      { ...base, id: 't2', type: 'expense', amount: 12000, description: 'Mercado', categoryId: 'cat-mercado', accountId: 'acc-carteira', date: day(-2) },
+      { ...base, id: 't3', type: 'expense', amount: 30000, description: 'Luz', categoryId: 'cat-contas', accountId: 'acc-carteira', date: day(2), paid: false },
+      { ...base, id: 't4', type: 'expense', amount: 45000, description: 'Tênis', categoryId: 'cat-lazer', accountId: null, cardId: 'k', date: day(-40) },
+      { ...base, id: 't5', type: 'transfer', amount: 20000, description: 'Aplicação', accountId: 'acc-carteira', toAccountId: 'inv', date: day(-1) },
+      { ...base, id: 't6', type: 'yield', amount: 800, description: 'Rendimento', accountId: 'inv', date: day(-1) },
+      { ...base, id: 'p1', type: 'expense', amount: 25000, description: 'Empréstimo', categoryId: 'cat-dividas', accountId: 'acc-carteira', date: day(5), paid: false, debtId: 'debt-1', seriesId: 'debt-debt-1', seriesMode: 'installments', seriesIndex: 1, seriesCount: 2 },
+      { ...base, id: 'p2', type: 'expense', amount: 25000, description: 'Empréstimo', categoryId: 'cat-dividas', accountId: 'acc-carteira', date: day(35), paid: false, debtId: 'debt-1', seriesId: 'debt-debt-1', seriesMode: 'installments', seriesIndex: 2, seriesCount: 2 },
+    ]);
+    await db.put('debts', { id: 'debt-1', name: 'Empréstimo', kind: 'emprestimo', installmentValue: 25000, installments: 2, paidBefore: 0, firstDue: day(5), accountId: 'acc-carteira', monthlyRate: 2, model: 'goblin', createdAt: 1 });
+    await db.put('goals', { id: 'g', name: 'Reserva', icon: '🛟', color: '#3a9be8', target: 300000, deadline: day(200), deposits: [{ id: 'd', amount: 50000, date: day(-10) }], emergency: true, createdAt: 1 });
+    await db.put('plans', { month: day(0).slice(0, 7), income: 500000, savingsPct: 10, limits: { 'cat-mercado': 10000 }, cardMode: 'purchase' });
+    await db.put('profile', { id: 'hero', hero: 'arqueira', name: 'Teste' });
+
+    // ---- Abrir o app --------------------------------------------------------
+    const doc = () => frame.contentDocument;
+    const toastError = () => {
+      const t = doc().getElementById('toast');
+      return t && !t.hidden && /Algo deu errado/.test(t.textContent) ? t.textContent : '';
+    };
+    await new Promise((resolve) => {
+      frame.addEventListener('load', resolve, { once: true });
+      frame.src = '../index.html?db=teste-telas';
+    });
+    const w = frame.contentWindow;
+    w.addEventListener('error', (e) => errors.push(e.message || String(e.error)));
+    w.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason?.message || e.reason)));
+    w.confirm = () => false; // nenhum "excluir" ou "apagar" acontece por engano
+    await wait(800);
+
+    async function step(name, fn, check) {
+      errors = [];
+      try {
+        await fn();
+        await wait(250);
+        const problem = errors[0] || toastError() || (check ? check() : '');
+        results.push({ name, ok: !problem, err: problem });
+      } catch (err) {
+        results.push({ name, ok: false, err: err.message || String(err) });
+      }
+    }
+    const click = (sel) => {
+      const el = doc().querySelector(sel);
+      if (!el) throw new Error(`não achei ${sel}`);
+      el.click();
+    };
+    const viewFilled = () => (doc().getElementById('view').children.length ? '' : 'tela vazia');
+    const sheetOpen = () => (doc().getElementById('sheet').hidden ? 'o painel não abriu' : '');
+    const closeSheet = () => { if (!doc().getElementById('sheet').hidden) doc().getElementById('sheet-backdrop').click(); };
+
+    const views = { home: 'Início', list: 'Lançamentos', accounts: 'Contas', budget: 'Orçamento', bosses: 'Arena', settings: 'Ajustes' };
+    for (const [v, label] of Object.entries(views)) await step(`tela ${label}`, () => click(`.tabbar [data-view="${v}"]`), viewFilled);
+
+    await step('calendário', async () => { click('.tabbar [data-view="list"]'); await wait(100); click('[data-list-mode="calendar"]'); }, viewFilled);
+    await step('relatórios', async () => { click('.tabbar [data-view="home"]'); await wait(100); click('[data-go="reports"]'); }, viewFilled);
+    for (const tab of ['categories', 'daily', 'monthly', 'tags']) {
+      await step(`relatório ${tab}`, () => click(`[data-report-tab="${tab}"]`), viewFilled);
+    }
+    await step('objetivos', async () => { click('.tabbar [data-view="home"]'); await wait(100); click('[data-go="goals"], [data-action="goals"]'); }, viewFilled);
+
+    const sheets = [
+      ['novo lançamento', () => click('#add-btn')],
+      ['editar lançamento', async () => { click('.tabbar [data-view="list"]'); await wait(100); click('[data-list-mode="list"]'); await wait(100); click('[data-edit]'); }],
+      ['conta', async () => { click('.tabbar [data-view="accounts"]'); await wait(100); click('[data-account="acc-carteira"]'); }],
+      ['investimento', async () => { click('.tabbar [data-view="accounts"]'); await wait(100); click('[data-account="inv"]'); }],
+      ['fatura do cartão', async () => { click('.tabbar [data-view="accounts"]'); await wait(100); click('[data-card]'); }],
+      ['chefão', async () => { click('.tabbar [data-view="bosses"]'); await wait(100); click('[data-boss]'); }],
+      ['herói', async () => { click('.tabbar [data-view="bosses"]'); await wait(100); click('[data-action="hero"]'); }],
+      ['nova dívida', async () => { click('.tabbar [data-view="bosses"]'); await wait(100); click('[data-action="new-debt"]'); }],
+      ['planejamento', async () => { click('.tabbar [data-view="budget"]'); await wait(100); click('[data-action="plan-edit"], [data-action="plan-new"]'); }],
+      ['categorias', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="categories"]'); }],
+      ['lembretes', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="reminders"]'); }],
+      ['exportar CSV', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="export-csv"]'); }],
+    ];
+    for (const [name, open] of sheets) {
+      await step(`painel ${name}`, open, sheetOpen);
+      closeSheet();
+      await wait(150);
+    }
+
+    // ---- Resultado ----------------------------------------------------------
+    const failed = results.filter((r) => !r.ok);
+    window.telasResults = { total: results.length, failed: failed.map((r) => ({ name: r.name, error: r.err })) };
+    const summary = document.getElementById('summary');
+    summary.textContent = failed.length ? `❌ ${failed.length} de ${results.length} passos com erro` : `✅ Todas as ${results.length} telas e painéis abriram sem erro`;
+    summary.className = failed.length ? 'fail' : 'ok';
+    document.getElementById('results').innerHTML = results.map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✓' : '✗'} ${r.name}${r.ok ? '' : `<pre>${String(r.err).replace(/</g, '&lt;')}</pre>`}</li>`).join('');
+  </script>
+</body>
+</html>

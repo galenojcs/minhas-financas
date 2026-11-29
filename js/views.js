@@ -1,12 +1,12 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=25';
-import { donut, bars, line } from './charts.js?v=25';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=25';
-import { syncReminderQueue } from './files.js?v=25';
-import { goalMini, viewGoals } from './goals-ui.js?v=25';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=25';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=25';
+import * as core from './core.js?v=26';
+import { donut, bars, line } from './charts.js?v=26';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=26';
+import { syncReminderQueue } from './files.js?v=26';
+import { goalMini, viewGoals } from './goals-ui.js?v=26';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=26';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=26';
 
 export const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena' };
 
@@ -281,14 +281,15 @@ export function viewCalendar() {
   const byDay = new Map();
   const add = (date, mark) => { if (!byDay.has(date)) byDay.set(date, new Set()); byDay.get(date).add(mark); };
   for (const t of txs) {
-    if (t.type === 'invoice' || core.isCardPurchase(t)) continue;
+    // Pagamento de fatura já feito aparece pela própria fatura; agendado é conta a pagar.
+    if (core.isCardPurchase(t) || t.financed || (t.type === 'invoice' && t.paid)) continue;
     if (!t.paid) add(t.date, t.type === 'income' ? 'in' : 'out');
     else add(t.date, 'done');
   }
   for (const i of invoices) add(i.due, i.remaining ? 'out' : 'done');
-  const toPay = txs.filter((t) => !t.paid && t.type === 'expense' && !core.isCardPurchase(t)).reduce((s, t) => s + t.amount, 0)
-    + invoices.reduce((s, i) => s + i.remaining, 0);
-  const toReceive = txs.filter((t) => !t.paid && t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const pending = core.pendingSummary(txs);
+  const toPay = pending.expense + invoices.reduce((s, i) => s + i.remaining, 0);
+  const toReceive = pending.income;
   const overdue = core.upcomingBills(state.transactions, state.cards, today, 0).filter((b) => b.overdue).length;
 
   const cell = (date) => {

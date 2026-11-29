@@ -4,11 +4,21 @@ import * as core from '../js/core.js';
 import * as hero from '../js/hero.js';
 import * as statement from '../js/statement.js';
 import { mergeSnapshots } from '../js/sync.js';
+import * as db from '../js/db.js';
 
+// Testes síncronos rodam na hora; os assíncronos (banco) rodam um depois do
+// outro, no fim, e o resultado só aparece quando todos terminam.
 const results = [];
+const queue = [];
 function test(name, fn) {
-  try { fn(); results.push({ name, ok: true }); } catch (err) { results.push({ name, ok: false, err }); }
+  try {
+    const r = fn();
+    if (r && typeof r.then === 'function') { queue.push({ name, run: () => r }); return; }
+    results.push({ name, ok: true });
+  } catch (err) { results.push({ name, ok: false, err }); }
 }
+// Teste que usa o banco (IndexedDB): só roda no navegador, num banco à parte.
+const dbTest = (name, fn) => { if (globalThis.indexedDB) queue.push({ name, run: fn }); };
 const show = (v) => JSON.stringify(v, (k, x) => (typeof x === 'number' && Number.isNaN(x) ? 'NaN' : x === Infinity ? 'Infinity' : x));
 function eq(actual, expected, what = '') {
   if (show(actual) !== show(expected)) throw new Error(`${what ? `${what}: ` : ''}esperado ${show(expected)}, veio ${show(actual)}`);
@@ -459,11 +469,215 @@ test('só cores válidas vão para o HTML', () => {
   ok(core.withSafeColor(ok1) === ok1, 'cor boa não copia o registro');
 });
 
+// ---- Cobertura (análise da frente 5) ------------------------------------
+
+test('"A pagar" e "A receber": dinheiro que ainda vai sair ou entrar', () => {
+  const s = core.pendingSummary([
+    tx({ type: 'income', amount: 5000, paid: false }),
+    tx({ amount: 2000, paid: false }),
+    tx({ amount: 300, accountId: null, cardId: 'c' }),
+    tx({ type: 'invoice', amount: 1500, cardId: 'c', invoiceKey: '2026-03', paid: false, categoryId: null }),
+    tx({ type: 'invoice', amount: 9000, cardId: 'c', invoiceKey: '2026-02', financed: true, accountId: null, categoryId: null }),
+    tx({ amount: 13000, principal: 10000, debtId: 'd', paid: false }),
+    tx({ type: 'transfer', amount: 700, toAccountId: 'b', paid: false, categoryId: null }),
+  ]);
+  eq(s, { income: 5000, expense: 2000 + 1500 + 13000, balance: 5000 - 16500 }, 'agendado e parcela inteira contam');
+});
+
+test('limite do cartão: pagamento agendado não libera, pago libera', () => {
+  const c = { id: 'c', limit: 100000 };
+  const buy = tx({ amount: 50000, accountId: null, cardId: 'c' });
+  const sched = tx({ type: 'invoice', amount: 50000, cardId: 'c', invoiceKey: '2026-03', paid: false, categoryId: null });
+  eq(core.cardUsage(c, [buy, sched]).used, 50000);
+  eq(core.cardUsage(c, [buy, { ...sched, amount: 20000, paid: true }]).available, 70000);
+});
+
+test('saldo previsto: fatura sai da conta de pagamento do cartão', () => {
+  const accounts = [{ id: 'a', initialBalance: 100000 }, { id: 'b', initialBalance: 0 }];
+  const buy = tx({ amount: 10000, date: '2026-02-10', accountId: null, cardId: 'c' });
+  const byAcc = core.forecastByAccount(accounts, [buy], '2026-03', [{ ...card, payAccountId: 'b' }], '2026-03-01');
+  eq([byAcc.get('a'), byAcc.get('b')], [100000, -10000]);
+  const orphan = core.forecastByAccount(accounts, [buy], '2026-03', [{ ...card, payAccountId: 'sumiu' }], '2026-03-01');
+  eq(orphan.get('a'), 90000, 'conta de pagamento excluída: sai da primeira conta');
+});
+
+test('planejamento: orçamento, alerta de 80%, estouro e gastos fora do plano', () => {
+  const plan = { month: '2026-03', income: 500000, savingsPct: 20, limits: { cx: 100000, cy: 50000, cz: 0 } };
+  eq(core.planTotals(plan), { income: 500000, budget: 400000, savings: 100000, limitsTotal: 150000, uncategorized: 250000, plannedBalance: 350000, plannedSavingsPct: 70 });
+  eq(core.planBudgets(plan).map((b) => b.categoryId), ['cx', 'cy'], 'limite zero não conta');
+  const cats = ['cx', 'cy', 'cw'].map((id) => ({ id, name: id, type: 'expense' }));
+  const spent = [tx({ amount: 85000, categoryId: 'cx' }), tx({ amount: 60000, categoryId: 'cy' }), tx({ amount: 7000, categoryId: 'cw' })];
+  const st = core.budgetStatus(spent, cats, core.planBudgets(plan));
+  eq(st.map((s) => [s.category.id, s.level, s.remaining]), [['cy', 'over', -10000], ['cx', 'warn', 15000]]);
+  eq(core.unplannedSpending(spent, cats, plan).map((r) => [r.categoryId, r.total]), [['cw', 7000]]);
+});
+
+test('planejamento pela data da compra ou do vencimento da fatura', () => {
+  const buy = tx({ amount: 1000, date: '2026-02-10', accountId: null, cardId: 'c' }); // fatura de março, vence 12/03
+  eq(core.planExpenses([buy], [card], '2026-02', 'purchase').length, 1);
+  eq(core.planExpenses([buy], [card], '2026-02', 'invoice').length, 0);
+  eq(core.planExpenses([buy], [card], '2026-03', 'invoice').length, 1);
+});
+
+test('objetivos: quanto guardar por mês, atrasado e concluído', () => {
+  const g = core.goalProgress({ target: 120000, deposits: [{ amount: 20000 }], deadline: '2027-04-30' }, '2026-11-29');
+  eq([g.saved, g.remaining, g.monthsLeft, g.perMonth, g.status], [20000, 100000, 6, 16667, 'active']);
+  const late = core.goalProgress({ target: 120000, deposits: [], deadline: '2026-10-01' }, '2026-11-29');
+  eq([late.status, late.monthsLeft, late.perMonth], ['late', 0, 120000]);
+  eq(core.goalProgress({ target: 1000, deposits: [{ amount: 1000 }] }).status, 'done');
+  eq(core.goalProgress({ target: 1000, deposits: [{ amount: 500 }, { amount: -200 }] }).saved, 300, 'retirada desconta');
+});
+
+test('renda média (sugestão do planejamento) ignora meses sem renda', () => {
+  const txs = [tx({ type: 'income', amount: 300000, date: '2026-10-05' }), tx({ type: 'income', amount: 100000, date: '2026-08-05' })];
+  eq(core.averageIncome(txs, '2026-11'), 200000);
+  eq(core.averageIncome([], '2026-11'), 0);
+});
+
+test('correções ao abrir o app: conta que falta, situação e o que não tem conta', () => {
+  const txs = [
+    tx({ id: 'r1', accountId: null }),
+    tx({ id: 'r2', accountId: 'sumiu' }),
+    tx({ id: 'r3', accountId: null, cardId: 'c' }),
+    tx({ id: 'r4', type: 'invoice', financed: true, accountId: null, cardId: 'c', invoiceKey: '2026-03', categoryId: null }),
+    tx({ id: 'r5', accountId: 'b', paid: undefined }),
+    tx({ id: 'r6', accountId: 'b' }),
+  ];
+  const fixed = core.repairTransactions(txs, [{ id: 'a' }, { id: 'b' }]);
+  eq(fixed.map((t) => t.id), ['r1', 'r2', 'r5']);
+  eq(txs.map((t) => t.accountId), ['a', 'a', null, null, 'b', 'b']);
+  eq(txs[4].paid, true);
+});
+
+test('calendário: faturas que vencem no mês', () => {
+  const late = { id: 'k1', closingDay: 25, dueDay: 5 }; // fecha em fevereiro, vence em março
+  const txs = [tx({ amount: 1000, date: '2026-02-10', accountId: null, cardId: 'k1' }), tx({ amount: 2000, date: '2026-02-10', accountId: null, cardId: 'c' })];
+  eq(core.invoicesDueIn([late, card], txs, '2026-03', '2026-03-01').map((i) => [i.card.id, i.due, i.total]), [['k1', '2026-03-05', 1000], ['c', '2026-03-12', 2000]]);
+  eq(core.invoicesDueIn([late, card], txs, '2026-02', '2026-03-01').length, 0);
+});
+
+test('calendário: semanas de domingo a sábado', () => {
+  const w = core.calendarWeeks('2026-03'); // 01/03/2026 é domingo
+  eq([w.length, w[0][0], w[4][2], w[4][3]], [5, '2026-03-01', '2026-03-31', null]);
+});
+
+test('herói: experiência pelos hábitos', () => {
+  const txs = [
+    tx({ amount: 500, date: '2026-01-20', categoryId: 'cx' }),
+    tx({ amount: 100, date: '2026-01-10', debtId: 'd', categoryId: 'cat-dividas' }),
+    tx({ amount: 100, date: '2026-01-11', debtId: 'd', categoryId: 'cat-dividas' }),
+  ];
+  const plans = new Map([['2026-01', { month: '2026-01', income: 0, limits: { cx: 1000 }, cardMode: 'purchase' }]]);
+  const goals = [{ id: 'g', target: 1000, deposits: [{ amount: 1000 }] }];
+  const p = hero.heroProgress({ transactions: txs, plans, cards: [], debts: [], goals }, '2026-03', '2026-03-10');
+  eq(p.sources.map((s) => s.xp), [0, 0, 20, 200, 150, 100], 'parcelas, objetivo, orçamento e contas em dia');
+  eq([p.xp, p.level], [470, 3]);
+});
+
+test('contas em dia: venceu no sábado e foi paga na segunda', () => {
+  const bill = (paidAt) => tx({ amount: 1000, date: '2026-03-14', createdAt: new Date('2026-03-01T10:00:00').getTime(), updatedAt: new Date(paidAt).getTime() });
+  eq(hero.monthsAllOnTime([bill('2026-03-16T09:00:00')], '2026-05'), 1, 'segunda conta como em dia');
+  eq(hero.monthsAllOnTime([bill('2026-03-17T09:00:00')], '2026-05'), 0, 'terça já é atraso');
+});
+
+test('chefões atacam no vencimento das parcelas', () => {
+  const txs = [
+    tx({ date: '2026-03-01', debtId: 'd' }), tx({ date: '2026-03-05', debtId: 'd' }), tx({ date: '2026-03-12', debtId: 'd' }),
+    tx({ date: '2026-03-06', debtId: 'd', debtExtra: true }),
+    tx({ type: 'invoice', financed: true, date: '2026-03-06', debtId: 'd', accountId: null, cardId: 'c', invoiceKey: '2026-02' }),
+  ];
+  eq(hero.bossAttacks([{ id: 'd' }], txs, '2026-03-01', '2026-03-10').map((t) => t.date), ['2026-03-05']);
+});
+
+test('relatórios: por dia, por mês e saldo ao fim do dia', () => {
+  const txs = [tx({ amount: 1000, date: '2026-03-02' }), tx({ amount: 500, date: '2026-03-02' }), tx({ type: 'income', amount: 5000, date: '2026-03-05' })];
+  const daily = core.dailySeries(txs, '2026-03');
+  eq([daily.length, daily[1].total, daily[4].total], [31, 1500, 0]);
+  eq(core.monthlySeries(txs, '2026-03', 3).map((m) => [m.label, m.income, m.expense]), [['jan', 0, 0], ['fev', 0, 0], ['mar', 5000, 1500]]);
+  eq(core.balanceAtEndOfDay([{ id: 'a', initialBalance: 10000 }], txs, '2026-03-02'), 8500);
+  eq(core.groupByDay(txs).map((g) => [g.date, g.total]), [['2026-03-05', 5000], ['2026-03-02', -1500]]);
+});
+
+test('tags: limpar, somar e filtrar', () => {
+  eq(core.parseTags(' #Viagem, viagem ;  trabalho  extra ,, #'), ['Viagem', 'trabalho extra']);
+  const txs = [tx({ amount: 1000, tags: ['Viagem', 'Praia'] }), tx({ amount: 500, tags: ['viagem'] }), tx({ type: 'income', tags: ['Viagem'] })];
+  eq(core.totalsByTag(txs).map((r) => [r.tag, r.total, r.count]), [['Viagem', 1500, 2], ['Praia', 1000, 1]]);
+  eq(core.allTags(txs).map((r) => [r.tag, r.count]), [['Viagem', 3], ['Praia', 1]]);
+  ok(core.hasTag(txs[1], 'VIAGEM'), 'sem diferenciar maiúsculas');
+});
+
+test('extrato: categoria sugerida, acentos e tipo do arquivo', () => {
+  const cats = [{ id: 'cat-mercado', type: 'expense' }, { id: 'cat-outros', type: 'expense' }];
+  const have = [tx({ categoryId: 'cat-mercado', description: 'Padaria do Zé', date: '2026-11-01' })];
+  eq(statement.guessCategory('PADARIA DO ZE 123', 'expense', have, cats), 'cat-mercado', 'mesma primeira palavra');
+  eq(statement.guessCategory('XPTO LTDA', 'expense', have, cats), 'cat-outros', 'sem parecido: Outros');
+  eq(statement.decodeText(new Uint8Array([0x44, 0x45, 0x53, 0x43, 0x52, 0x49, 0xC7, 0xC3, 0x4F]).buffer), 'DESCRIÇÃO', 'Windows-1252');
+  eq(statement.decodeText(new TextEncoder().encode('﻿olá').buffer), 'olá', 'UTF-8 com BOM');
+  const ofx = 'OFXHEADER:100\n<OFX><STMTTRN><DTPOSTED>20260305<TRNAMT>-50.00<MEMO>Padaria</STMTTRN></OFX>';
+  eq(statement.parseStatement('extrato.txt', ofx).format, 'OFX', 'OFX reconhecido pelo conteúdo');
+  eq(statement.parseStatement('extrato.csv', 'Data;Descrição;Valor\n01/03/2026;X;-1,00\n').format, 'CSV');
+  let error = '';
+  try { statement.parseStatement('vazio.csv', 'Data;Descrição;Valor\n'); } catch (e) { error = e.message; }
+  ok(error, 'arquivo sem lançamentos avisa');
+});
+
+test('melhor cartão para comprar hoje', () => {
+  const best = core.bestCardToday([{ ...card, id: 'k' }, { id: 'k2', closingDay: 28, dueDay: 8 }], '2026-11-29');
+  eq([best.card.id, best.days, best.due], ['k2', 40, '2027-01-08']);
+});
+
+// ---- Banco de dados (num banco de teste à parte) ------------------------
+
+const backupFixture = async () => {
+  await db.putMany('accounts', [{ id: 'a', name: 'Conta', initialBalance: 100 }]);
+  await db.putMany('transactions', [tx({ id: 'b1' }), tx({ id: 'b2', type: 'income', amount: 5000 })]);
+  await db.put('goals', { id: 'g', name: 'Meta', target: 1000, deposits: [{ id: 'd', amount: 10, date: '2026-01-01' }] });
+  await db.setSetting('reminders', { days: 3 });
+  await db.setSetting('syncEnabled', true);
+};
+const ids = async (store) => (await db.getAll(store)).map((r) => r.id).sort();
+
+dbTest('backup: exportar e importar de volta sem perder nada', async () => {
+  await db.useDatabase('teste-unidade');
+  await db.deleteTestDatabase();
+  await backupFixture();
+  const data = await db.exportAll();
+  ok(!data.settings.some((s) => /^(sync|local)/.test(s.key)), 'configurações do aparelho não vão no backup');
+  await db.put('transactions', tx({ id: 'b3' }));
+  await db.importAll(JSON.parse(JSON.stringify(data)));
+  eq(await ids('transactions'), ['b1', 'b2'], 'o que não estava no backup sai');
+  eq((await db.getAll('goals'))[0].deposits.length, 1);
+  ok((await db.getAll('deleted')).some((d) => d.key === 'transactions:b3'), 'deixa marca de exclusão para o Drive');
+  eq(await db.getSetting('syncEnabled'), true, 'sincronização deste aparelho continua');
+});
+
+dbTest('desfazer: volta os dados de antes da importação', async () => {
+  await db.saveUndoCopy('importar um backup');
+  await db.importAll({ app: 'financas', transactions: [] });
+  eq(await ids('transactions'), []);
+  await db.restoreUndoCopy();
+  eq(await ids('transactions'), ['b1', 'b2']);
+  eq(await db.getSetting('localUndoInfo'), null, 'a cópia é usada uma vez só');
+});
+
+dbTest('apagar tudo: marcas de exclusão e sincronização mantida', async () => {
+  await db.wipeAll();
+  eq(await ids('transactions'), []);
+  ok((await db.getAll('deleted')).some((d) => d.key === 'transactions:b1'));
+  eq(await db.getSetting('syncEnabled'), true);
+  await db.deleteTestDatabase();
+});
+
 // ---- Resultado ----------------------------------------------------------
 
+for (const { name, run } of queue) {
+  try { await run(); results.push({ name, ok: true }); } catch (err) { results.push({ name, ok: false, err }); }
+}
 const failed = results.filter((r) => !r.ok);
-const summary = document.getElementById('summary');
-summary.textContent = failed.length ? `❌ ${failed.length} de ${results.length} testes falharam` : `✅ Todos os ${results.length} testes passaram`;
-summary.className = failed.length ? 'fail' : 'ok';
-document.getElementById('results').innerHTML = results.map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✓' : '✗'} ${r.name}${r.ok ? '' : `<pre>${String(r.err?.message || r.err).replace(/</g, '&lt;')}</pre>`}</li>`).join('');
-window.testResults = { total: results.length, failed: failed.map((r) => ({ name: r.name, error: String(r.err?.message || r.err) })) };
+globalThis.testResults = { total: results.length, failed: failed.map((r) => ({ name: r.name, error: String(r.err?.message || r.err) })) };
+if (globalThis.document) {
+  const summary = document.getElementById('summary');
+  summary.textContent = failed.length ? `❌ ${failed.length} de ${results.length} testes falharam` : `✅ Todos os ${results.length} testes passaram`;
+  summary.className = failed.length ? 'fail' : 'ok';
+  document.getElementById('results').innerHTML = results.map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✓' : '✗'} ${r.name}${r.ok ? '' : `<pre>${String(r.err?.message || r.err).replace(/</g, '&lt;')}</pre>`}</li>`).join('');
+}

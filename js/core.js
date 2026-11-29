@@ -223,8 +223,18 @@ export function summarize(transactions) {
 }
 
 // Quanto falta pagar e receber (lançamentos pendentes).
+// É dinheiro que ainda vai sair ou entrar na conta: conta o valor cheio de
+// cada lançamento (inclusive a parte de uma parcela de fatura parcelada que
+// não conta como gasto) e os pagamentos de fatura agendados.
 export function pendingSummary(transactions) {
-  return summarize(transactions.filter((t) => !t.paid && t.type !== 'transfer'));
+  let income = 0;
+  let expense = 0;
+  for (const t of transactions) {
+    if (t.paid) continue;
+    if (t.type === 'income') income += t.amount;
+    else if ((t.type === 'expense' && !t.cardId) || (t.type === 'invoice' && !t.financed)) expense += t.amount;
+  }
+  return { income, expense, balance: income - expense };
 }
 
 // ---- Contas e saldos ----------------------------------------------------
@@ -416,6 +426,21 @@ export const isCardPurchase = (t) => t.type === 'expense' && !!t.cardId;
 // quitação de uma fatura parcelada (quem paga são as parcelas do chefão).
 export const withoutAccount = (t) => isCardPurchase(t) || (t.type === 'invoice' && !!t.financed);
 
+// Correções ao abrir o app: lançamentos de versões (ou backups) antigas não
+// tinham conta nem situação; vão para a primeira conta e contam como pagos.
+// Altera os lançamentos no lugar e devolve os que mudaram (para salvar).
+export function repairTransactions(transactions, accounts) {
+  const validIds = new Set(accounts.map((a) => a.id));
+  const fixed = [];
+  for (const t of transactions) {
+    let changed = false;
+    if (!withoutAccount(t) && (!t.accountId || !validIds.has(t.accountId))) { t.accountId = accounts[0].id; changed = true; }
+    if (typeof t.paid !== 'boolean') { t.paid = true; changed = true; }
+    if (changed) fixed.push(t);
+  }
+  return fixed;
+}
+
 // Todas as faturas de um cartão, numa passada só, em ordem. O que for pago a
 // mais numa fatura vira crédito e abate das seguintes, como no banco.
 //   paid: pagamentos desta fatura · credit: crédito usado de faturas anteriores
@@ -494,7 +519,8 @@ export function cardUsage(card, transactions) {
   for (const t of transactions) {
     if (t.cardId !== card.id) continue;
     if (isCardPurchase(t)) used += t.amount;
-    else if (t.type === 'invoice') used -= t.amount;
+    // Pagamento agendado só libera o limite quando é pago de verdade.
+    else if (t.type === 'invoice' && t.paid) used -= t.amount;
   }
   used = Math.max(used, 0);
   const limit = card.limit || 0;

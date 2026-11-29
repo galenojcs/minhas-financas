@@ -70,7 +70,10 @@ python -m http.server 8080
 ```
 Depois, abra http://localhost:8080.
 
-Testes: com o servidor ligado, abra http://localhost:8080/tests/ e confira se todos passam antes de publicar.
+Testes: com o servidor ligado, abra http://localhost:8080/tests/ (regras, extratos, sincronização e banco) e
+http://localhost:8080/tests/telas.html (abre todas as telas e painéis) e confira se tudo passa antes de publicar.
+Os dois usam bancos de teste à parte: seus dados não são tocados.
+A cada envio para o GitHub, os testes das regras rodam sozinhos (aba Actions); com o Node instalado, `npm test` faz o mesmo no PC.
 Desenhos: http://localhost:8080/tests/arte.html mostra todos os heróis e chefões em todas as fases.
 
 ## Usar no celular

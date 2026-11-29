@@ -5,9 +5,9 @@
 // Itens não mexem no dinheiro: são equipamentos visuais e o pergaminho
 // (simulação de pagamento extra).
 import {
-  byMonth, summarize, monthKey, shiftMonth, todayISO, isCardPurchase, lateEstimate, isLate, spentValue,
+  byMonth, summarize, monthKey, shiftMonth, todayISO, isCardPurchase, lateEstimate, isLate, spentValue, nextBusinessDay,
   goalProgress, debtStatus, cardBosses, planExpenses, planTotals, addMonthsISO,
-} from './core.js?v=25';
+} from './core.js?v=26';
 
 const phaseOf = (ratio) => (ratio <= 0 ? 'dead' : ratio > 0.66 ? 'full' : ratio > 0.33 ? 'hurt' : 'weak');
 
@@ -77,7 +77,8 @@ export function monthsAllOnTime(transactions, key) {
     if (t.type !== 'expense' || isCardPurchase(t)) continue;
     const m = monthKey(t.date);
     if (m >= key || !(t.createdAt < new Date(`${t.date}T00:00:00`).getTime())) continue;
-    const onTime = t.paid && (!(t.updatedAt > 1) || t.updatedAt <= endOfDayMs(t.date));
+    // Em dia = pago até o vencimento ou o próximo dia útil (venceu no sábado, pagou na segunda).
+    const onTime = t.paid && (!(t.updatedAt > 1) || t.updatedAt <= endOfDayMs(nextBusinessDay(t.date)));
     months.set(m, (months.get(m) ?? true) && onTime);
   }
   return [...months.values()].filter(Boolean).length;

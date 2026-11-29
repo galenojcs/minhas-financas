@@ -1,0 +1,9 @@
+{
+  "name": "minhas-financas",
+  "private": true,
+  "description": "PWA de finanças pessoais. Não precisa instalar nada: este arquivo só diz ao Node que os .js usam import/export (para rodar os testes).",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/run-node.mjs"
+  }
+}

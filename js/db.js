@@ -6,8 +6,40 @@
 // cada exclusão deixa uma marca no store "deleted". Assim dá para juntar
 // os dados de dois aparelhos sem perder nada (veja sync.js).
 
-const DB_NAME = 'financas';
+// Testes usam um banco à parte (os dados de verdade ficam intactos): pelo
+// endereço (?db=teste-telas) ou por useDatabase('teste-...'). Só nomes que
+// começam com "teste-" são aceitos.
+const TEST_DB = /^teste-[\w-]+$/;
+function initialDbName() {
+  try {
+    const q = new URLSearchParams(globalThis.location?.search || '').get('db');
+    if (q && TEST_DB.test(q)) return `financas-${q}`;
+  } catch { /* sem location (ex.: Node) */ }
+  return 'financas';
+}
+let DB_NAME = initialDbName();
 const DB_VERSION = 8;
+export const dbName = () => DB_NAME;
+
+export async function useDatabase(name) {
+  if (!TEST_DB.test(name)) throw new Error('Banco de teste precisa começar com "teste-".');
+  if (dbPromise) (await dbPromise).close();
+  dbPromise = null;
+  DB_NAME = `financas-${name}`;
+}
+
+// Apaga o banco de teste em uso (nunca o banco de verdade).
+export async function deleteTestDatabase() {
+  if (DB_NAME === 'financas') throw new Error('Isso só apaga bancos de teste.');
+  if (dbPromise) (await dbPromise).close();
+  dbPromise = null;
+  await new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(DB_NAME);
+    req.onsuccess = resolve;
+    req.onerror = () => reject(req.error);
+    req.onblocked = resolve;
+  });
+}
 export const STORES = ['transactions', 'categories', 'budgets', 'settings', 'accounts', 'cards', 'plans', 'goals', 'debts', 'profile'];
 // Stores que vão para o Google Drive (os outros são só deste aparelho).
 export const SYNC_STORES = ['transactions', 'categories', 'accounts', 'cards', 'plans', 'goals', 'debts', 'profile'];
