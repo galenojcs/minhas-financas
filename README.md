@@ -46,9 +46,10 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 | `js/charts.js` | Gráficos em SVG, sem bibliotecas |
 | `js/statement.js` | Leitura de extratos CSV e OFX (sem tela) |
 | `js/sync.js` + `js/config.js` | Sincronização com o Google Drive |
-| `js/bosses-art.js` | Desenhos dos 8 chefões da Arena (SVG, 4 expressões cada) |
+| `js/bosses-art.js` | Chefões da Arena: imagem, movimento e marcas de cada fase |
 | `js/hero.js` + `js/hero-art.js` | Regras e desenhos do herói |
-| `js/art-kit.js` | Cores e degradês usados pelos desenhos (herói e chefões) |
+| `img/herois/`, `img/chefoes/` | Ilustrações dos personagens (WebP com fundo transparente) |
+| `design/` | Arte original (`personagens.jpg`) e `recortar.py`, que gera as imagens de `img/` |
 | `js/app.js` | Ponto de entrada: carrega os dados, liga os eventos e começa |
 | `js/ui.js` | Estado do app, painel inferior, avisos e tema |
 | `js/views.js` | Telas principais (início, lançamentos, calendário, relatórios, contas, orçamento, ajustes) |
