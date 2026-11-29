@@ -1,10 +1,10 @@
 // Telas e navegação. Usa db.js (dados) e core.js (regras).
-import * as db from './db.js';
-import * as core from './core.js';
-import { donut, bars, line } from './charts.js';
-import * as statement from './statement.js';
-import * as sync from './sync.js';
-import { GOOGLE_CLIENT_ID } from './config.js';
+import * as db from './db.js?v=10';
+import * as core from './core.js?v=10';
+import { donut, bars, line } from './charts.js?v=10';
+import * as statement from './statement.js?v=10';
+import * as sync from './sync.js?v=10';
+import { GOOGLE_CLIENT_ID } from './config.js?v=10';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -658,7 +658,7 @@ function toast(msg) {
   el.textContent = msg;
   el.hidden = false;
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { el.hidden = true; }, 2400);
+  toast.t = setTimeout(() => { el.hidden = true; }, msg.length > 60 ? 6000 : 2400);
 }
 
 function centsToInput(cents) {
@@ -1745,13 +1745,23 @@ function openDebtForm(existing) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const v = read();
-    const err = (m) => { $('#b-errors').textContent = m; };
+    const err = (m) => { $('#b-errors').textContent = m; $('#b-errors').scrollIntoView({ block: 'center' }); };
     if (!v.name) return err('Dê um nome para a dívida.');
     if (!Number.isFinite(v.installmentValue) || v.installmentValue <= 0) return err('Informe o valor da parcela.');
     if (v.installments < 1) return err('Informe o total de parcelas.');
     if (v.paidBefore >= v.installments && !existing) return err('Já pagou todas? Então esse chefão já foi derrotado! 🏆');
     if (!existing && !/^\d{4}-\d{2}-\d{2}$/.test(v.firstDue)) return err('Informe o vencimento da próxima parcela.');
     if (!v.accountId) return err('Escolha a conta.');
+    try {
+      await saveDebt(v);
+    } catch (error) {
+      console.error(error);
+      err(`Não foi possível salvar: ${error.message || error}. Feche e abra o app de novo e tente outra vez.`);
+      $('#b-errors').scrollIntoView({ block: 'center' });
+    }
+  });
+
+  async function saveDebt(v) {
 
     const record = {
       ...debt, ...v,
@@ -1778,7 +1788,7 @@ function openDebtForm(existing) {
     closeSheet(); render(); window.scrollTo(0, 0);
     const s = core.debtStatus(record, state.transactions);
     toast(`${s.tier.emoji} ${s.tier.label} apareceu: ${record.name}!`);
-  });
+  }
 }
 
 function openBossSheet(id) {
@@ -2554,7 +2564,15 @@ function openSyncSheet() {
 
 // ---- Início -------------------------------------------------------------
 
+// Qualquer erro inesperado vira um aviso na tela (em vez de o botão "não fazer nada").
+function showUnexpectedError(error) {
+  console.error(error);
+  toast(`Algo deu errado: ${error?.message || error}. Feche e abra o app de novo.`);
+}
+
 async function start() {
+  window.addEventListener('error', (e) => showUnexpectedError(e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => showUnexpectedError(e.reason));
   bind();
   try {
     await load();

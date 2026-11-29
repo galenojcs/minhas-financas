@@ -54,7 +54,8 @@ O PWA precisa estar num endereço `https`. O jeito mais simples e gratuito é o 
 envie esta pasta para um repositório e ative Settings → Pages. No celular, abra o link e escolha
 "Adicionar à tela inicial" ou "Instalar app".
 
-Ao alterar arquivos do app, aumente a versão `VERSION` em `sw.js` para os celulares receberem a atualização.
+Ao alterar arquivos do app, rode `python versao.py <número>` (ex.: `python versao.py 11`) antes de publicar.
+Ele muda a versão em todos os arquivos, para os celulares baixarem tudo de novo sem misturar arquivos antigos.
 
 ## Sincronização (Google Drive)
 O `js/config.js` tem o ID do cliente OAuth do projeto "Minhas Financas" no Google Cloud
