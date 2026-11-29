@@ -1,23 +1,30 @@
 // Service worker: guarda os arquivos do app para funcionar sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para o
 // celular baixar a nova versão.
-const VERSION = 'v15';
+const VERSION = 'v16';
 const CACHE = `financas-${VERSION}`;
 const FILES = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/app.css?v=15',
-  './js/app.js?v=15',
-  './js/core.js?v=15',
-  './js/db.js?v=15',
-  './js/charts.js?v=15',
-  './js/statement.js?v=15',
-  './js/sync.js?v=15',
-  './js/config.js?v=15',
-  './js/bosses-art.js?v=15',
-  './js/hero.js?v=15',
-  './js/hero-art.js?v=15',
+  './css/app.css?v=16',
+  './js/app.js?v=16',
+  './js/ui.js?v=16',
+  './js/views.js?v=16',
+  './js/forms.js?v=16',
+  './js/goals-ui.js?v=16',
+  './js/arena.js?v=16',
+  './js/files.js?v=16',
+  './js/sync-ui.js?v=16',
+  './js/core.js?v=16',
+  './js/db.js?v=16',
+  './js/charts.js?v=16',
+  './js/statement.js?v=16',
+  './js/sync.js?v=16',
+  './js/config.js?v=16',
+  './js/bosses-art.js?v=16',
+  './js/hero.js?v=16',
+  './js/hero-art.js?v=16',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

@@ -785,3 +785,50 @@ export function attackOrder(debtStatuses, method = 'avalanche') {
   if (method === 'snowball') return list.sort((a, b) => a.hp - b.hp);
   return list.sort((a, b) => (Number(b.debt.monthlyRate) || 0) - (Number(a.debt.monthlyRate) || 0) || a.hp - b.hp);
 }
+
+// ---- Lançamento rápido --------------------------------------------------
+
+// Os lançamentos que você mais repete (últimos 90 dias), do mais frequente
+// para o menos. Cada um traz o último usado como modelo: tocar no atalho
+// preenche descrição, categoria, conta/cartão e valor.
+export function quickPicks(transactions, type, today = todayISO(), limit = 6) {
+  const since = addDaysISO(today, -90);
+  const groups = new Map();
+  for (const t of transactions) {
+    if (t.type !== type || !t.description || t.date < since || t.debtId || t.importId) continue;
+    const key = normalizeText(t.description);
+    const g = groups.get(key) || { count: 0, last: null };
+    g.count += 1;
+    if (!g.last || t.date > g.last.date || (t.date === g.last.date && (t.createdAt || 0) > (g.last.createdAt || 0))) g.last = t;
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .filter((g) => g.last.categoryId)
+    .sort((a, b) => b.count - a.count || b.last.date.localeCompare(a.last.date))
+    .slice(0, limit)
+    .map(({ count, last }) => ({
+      count,
+      description: last.description,
+      categoryId: last.categoryId,
+      accountId: last.accountId || null,
+      cardId: last.cardId || null,
+      amount: last.amount,
+    }));
+}
+
+// O último lançamento com a mesma descrição (para sugerir categoria e conta).
+export function lastLike(transactions, description, type) {
+  const desc = normalizeText(description);
+  if (!desc) return null;
+  let best = null;
+  for (const t of transactions) {
+    if (t.type !== type || !t.categoryId || normalizeText(t.description) !== desc) continue;
+    if (!best || t.date > best.date) best = t;
+  }
+  return best;
+}
+
+// Dias inteiros desde um instante (ms) até hoje.
+export function daysSince(ms, today = todayISO()) {
+  return ms ? daysBetween(isoFromMs(ms), today) : Infinity;
+}

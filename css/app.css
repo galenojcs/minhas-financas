@@ -430,6 +430,16 @@ button.cal-cell:hover { background: var(--surface-2); }
 button.sync-banner { cursor: pointer; }
 .sync-banner.error { color: var(--expense); }
 .sync-banner.muted { color: var(--muted); font-weight: 500; }
+.sync-banner.warn { color: var(--warn); border-color: currentColor; }
+.backup-banner { position: relative; padding-right: 40px; }
+.backup-banner .x { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 99px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.storage-note { margin: 10px 4px 0; }
+.hero-tip { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+
+/* Lançamento rápido */
+.quick-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 14px; }
+.quick-picks .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sync-list { padding-left: 18px; margin: 0 0 16px; }
 .sync-list li { margin-bottom: 6px; }
 .sync-box { grid-template-columns: 1fr 1fr; }

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Testes · Minhas Finanças</title>
+  <style>
+    body { font: 15px/1.45 system-ui, sans-serif; margin: 20px; color: #1b2233; background: #f4f6fb; }
+    h1 { font-size: 1.2rem; }
+    #summary { font-weight: 700; padding: 10px 14px; border-radius: 10px; background: #fff; }
+    #summary.ok { color: #1c7c4d; } #summary.fail { color: #c0392b; }
+    li { margin: 2px 0; } .fail { color: #c0392b; } .ok { color: #1c7c4d; }
+    pre { white-space: pre-wrap; margin: 2px 0 8px 18px; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <h1>Testes das contas de dinheiro</h1>
+  <p>Abra esta página pelo servidor local (python -m http.server) e confira se tudo passa antes de publicar.</p>
+  <div id="summary">Rodando…</div>
+  <ul id="results"></ul>
+  <script type="module" src="tests.js"></script>
+</body>
+</html>

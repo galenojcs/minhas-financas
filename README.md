@@ -5,6 +5,8 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 
 ## Funções
 - Receitas, despesas e transferências com valor, descrição, categoria, conta e data
+- Lançamento rápido: atalhos "⚡ Repetir" com os lançamentos mais frequentes (um toque preenche tudo),
+  categoria e conta sugeridas pela descrição e atalhos "Nova despesa" / "Nova receita" ao segurar o ícone do app
 - Várias contas (Carteira, bancos) com saldo inicial
 - Situação pago/pendente: saldo atual (só o que foi pago) e saldo previsto no fim do mês
 - Lançamentos parcelados (divide o total) e fixos mensais (repete o valor)
@@ -33,6 +35,8 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 - Tema automático, claro ou escuro
 - Sincronização entre aparelhos pelo Google Drive (pasta escondida do próprio usuário)
 - Backup: exportar e importar um arquivo `.json`
+- Proteção dos dados: pede ao navegador para não apagar os dados sozinho e avisa quando a sincronização
+  está parada há mais de 7 dias ou quando não há nenhuma cópia há mais de 30 dias
 
 ## Estrutura
 | Arquivo | Papel |
@@ -44,7 +48,15 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 | `js/sync.js` + `js/config.js` | Sincronização com o Google Drive |
 | `js/bosses-art.js` | Desenhos dos 8 chefões da Arena (SVG, 4 expressões cada) |
 | `js/hero.js` + `js/hero-art.js` | Regras e desenhos do herói |
-| `js/app.js` | Telas e navegação |
+| `js/app.js` | Ponto de entrada: carrega os dados, liga os eventos e começa |
+| `js/ui.js` | Estado do app, painel inferior, avisos e tema |
+| `js/views.js` | Telas principais (início, lançamentos, calendário, relatórios, contas, orçamento, ajustes) |
+| `js/forms.js` | Formulários de lançamento, conta, cartão, fatura, planejamento e categorias |
+| `js/goals-ui.js` | Objetivos |
+| `js/arena.js` | Arena: herói e chefões |
+| `js/files.js` | Backup, CSV, importação de extrato e lembretes |
+| `js/sync-ui.js` | Telas e controle da sincronização |
+| `tests/` | Testes das contas de dinheiro (abra `tests/index.html` no navegador) |
 | `sw.js` + `manifest.webmanifest` | Instalação e funcionamento offline |
 
 ## Rodar no PC
@@ -52,6 +64,8 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 python -m http.server 8080
 ```
 Depois, abra http://localhost:8080.
+
+Testes: com o servidor ligado, abra http://localhost:8080/tests/ e confira se todos passam antes de publicar.
 
 ## Usar no celular
 O PWA precisa estar num endereço `https`. O jeito mais simples e gratuito é o GitHub Pages:

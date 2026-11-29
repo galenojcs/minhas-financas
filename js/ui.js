@@ -1,0 +1,133 @@
+// Estado do app e peças de interface usadas por todas as telas
+// (painel inferior, aviso rápido, formatação).
+import * as core from './core.js?v=16';
+
+export const $ = (sel) => document.querySelector(sel);
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export const state = {
+  view: 'home',
+  month: core.monthKey(core.todayISO()),
+  filter: 'all',
+  query: '',
+  listFilter: { source: '', category: '', status: '', tag: '' },
+  listMode: 'list',
+  calDay: null,
+  reportTab: 'categories',
+  reportType: 'expense',
+  reportPeriod: 6,
+  transactions: [],
+  categories: [],
+  plans: new Map(),
+  accounts: [],
+  cards: [],
+  goals: [],
+  debts: [],
+  profile: null,
+  reminders: { days: 3, notify: false },
+  persisted: null, // o navegador prometeu não apagar os dados sozinho?
+  backupAt: 0, // último backup exportado neste aparelho
+  // Sincronização com o Google Drive (configuração só deste aparelho).
+  sync: { enabled: false, email: '', lastAt: 0, fileId: null, status: 'off', error: '' },
+};
+export const planFor = (month) => state.plans.get(month) || null;
+
+export const cardById = (id) => state.cards.find((c) => c.id === id)
+  || { id, name: 'Cartão removido', icon: '💳', color: '#8a8f98', closingDay: 1, dueDay: 10, limit: 0 };
+
+export const catById = (id) => state.categories.find((c) => c.id === id)
+  || { name: 'Sem categoria', icon: '❔', color: '#8a8f98' };
+export const accById = (id) => state.accounts.find((a) => a.id === id)
+  || { name: 'Conta removida', icon: '❔', color: '#8a8f98' };
+export const monthTx = () => core.byMonth(state.transactions, state.month);
+
+// ---- Renderização -------------------------------------------------------
+
+export function emptyState(emoji, text) {
+  return `<div class="empty"><span class="emoji">${emoji}</span>${text}</div>`;
+}
+
+export let lastFocus = null;
+export function openSheet(title, html) {
+  if ($('#sheet').hidden) lastFocus = document.activeElement;
+  $('#sheet-title').textContent = title;
+  $('#sheet-body').innerHTML = html;
+  $('#sheet').hidden = false;
+  $('#sheet-backdrop').hidden = false;
+  $('#sheet').scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+}
+export function closeSheet() {
+  $('#sheet').hidden = true;
+  $('#sheet-backdrop').hidden = true;
+  document.body.style.overflow = '';
+  lastFocus?.focus?.();
+}
+
+export function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { el.hidden = true; }, msg.length > 60 ? 6000 : 2400);
+}
+
+export function centsToInput(cents) {
+  return (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export const accountOptions = (selected) => state.accounts.map((a) =>
+  `<option value="${esc(a.id)}" ${a.id === selected ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('');
+
+export const PAID_LABEL = { expense: 'Já foi pago', income: 'Já foi recebido', transfer: 'Já foi feita' };
+
+// ---- Formulário de lançamento ------------------------------------------
+
+// ---- Arquivos (compartilhar ou baixar) ----------------------------------
+
+// No celular, abre o menu de compartilhar (salvar no Drive, enviar etc.);
+// no computador, baixa o arquivo. Devolve false se a pessoa cancelou.
+export async function shareFile(blob, name, title) {
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); return true; }
+    catch (err) { if (err.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return true;
+}
+
+// ---- Backup -------------------------------------------------------------
+
+export const THEME_KEY = 'financas-theme';
+export const currentTheme = () => {
+  const t = localStorage.getItem(THEME_KEY);
+  return t === 'light' || t === 'dark' ? t : 'auto';
+};
+
+export function setTheme(theme) {
+  const root = document.documentElement;
+  if (theme === 'light' || theme === 'dark') {
+    localStorage.setItem(THEME_KEY, theme);
+    root.dataset.theme = theme;
+  } else {
+    localStorage.removeItem(THEME_KEY);
+    delete root.dataset.theme;
+  }
+  // Cor da barra do navegador/celular.
+  const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#14213d' : '#1f3a8a'));
+}
+
+// ---- Sincronização com o Google Drive -----------------------------------
+
+export function formatDateTime(ms) {
+  if (!ms) return 'nunca';
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? `hoje às ${time}` : `${d.toLocaleDateString('pt-BR')} às ${time}`;
+}
