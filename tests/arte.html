@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Desenhos · Minhas Finanças</title>
+  <link rel="stylesheet" href="../css/app.css">
+  <style>
+    body { padding: 14px; }
+    h2 { margin: 18px 0 8px; font-size: 1rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .cell { width: 112px; text-align: center; font-size: .72rem; color: var(--muted); }
+    .cell .box { width: 112px; height: 112px; border-radius: 14px; padding: 6px; background: #e4ebfb; }
+    .dark .cell .box { background: #1b2340; }
+    .big .cell, .big .cell .box { width: 220px; height: auto; }
+    .big .cell .box { height: 220px; }
+  </style>
+</head>
+<body>
+  <p>Página de conferência dos desenhos (não mexe nos dados). <button id="dark">Fundo escuro</button> <button id="big">Grande</button></p>
+  <div id="out"></div>
+  <script type="module">
+    import * as heroArt from '../js/hero-art.js';
+    import * as art from '../js/bosses-art.js';
+    const phases = ['full', 'hurt', 'weak', 'dead'];
+    const allGear = { sword: true, shield: 'ouro', helmet: true, boots: true, cape: true };
+    const cell = (svg, label, style = '') => `<div class="cell"><div class="box" style="${style}">${svg}</div>${label}</div>`;
+    let html = '';
+    for (const k of heroArt.HERO_KEYS) {
+      html += `<h2>${heroArt.HEROES[k].name}</h2><div class="row">`
+        + phases.map((p) => cell(heroArt.heroSvg(k, p), p)).join('')
+        + cell(heroArt.heroSvg(k, 'full', { shield: 'madeira', boots: true }), 'madeira+botas')
+        + cell(heroArt.heroSvg(k, 'full', { shield: 'ferro', sword: true }), 'ferro+espada')
+        + cell(heroArt.heroSvg(k, 'full', allGear), 'tudo')
+        + '</div>';
+    }
+    for (const k of art.BOSS_MODEL_KEYS) {
+      const [l] = art.BOSS_MODELS[k].lair;
+      html += `<h2>${art.BOSS_MODELS[k].name}</h2><div class="row">`
+        + phases.map((p) => cell(art.bossSvg(k, p), p, `background:${l}`)).join('') + '</div>';
+    }
+    document.getElementById('out').innerHTML = html;
+    document.getElementById('dark').onclick = () => document.body.classList.toggle('dark');
+    document.getElementById('big').onclick = () => document.body.classList.toggle('big');
+  </script>
+</body>
+</html>

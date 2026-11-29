@@ -736,10 +736,10 @@ button.sync-banner { cursor: pointer; }
 .hero-art .hero-body { transform-box: view-box; transform-origin: 60px 106px; animation: hero-idle 2.4s ease-in-out infinite; }
 .hero-art .hero-arm-r { transform-box: view-box; transform-origin: 82px 72px; animation: hero-arm 2.4s ease-in-out infinite; }
 .hero-art.phase-weak .hero-body { animation-duration: 3.6s; }
-.hero-art.phase-dead .hero-body { animation: none; transform: rotate(-80deg) translate(-30px, 6px); filter: grayscale(.5); }
+.hero-art.phase-dead .hero-body { animation: none; transform-origin: 60px 76px; transform: translateY(7px) rotate(-84deg); filter: grayscale(.5); }
 .hero-art.phase-dead .hero-arm-r { animation: none; }
 .hero-art .hero-sweat { animation: sweat 1.4s ease-in infinite; }
-.hero-art .hero-dizzy { transform-box: view-box; transform-origin: 60px 12px; animation: boss-spin 2.5s linear infinite; }
+.hero-art .hero-dizzy { transform-box: view-box; transform-origin: 30px 58px; animation: boss-spin 2.5s linear infinite; }
 @keyframes hero-idle { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-2px) scale(1.01, .99); } }
 @keyframes hero-arm { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg); } }
 

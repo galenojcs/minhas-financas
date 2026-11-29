@@ -1,11 +1,11 @@
 // Sincronização com o Google Drive (telas e controle).
-import * as db from './db.js?v=16';
-import * as core from './core.js?v=16';
-import * as sync from './sync.js?v=16';
-import { GOOGLE_CLIENT_ID } from './config.js?v=16';
-import { load } from './app.js?v=16';
-import { $, closeSheet, esc, formatDateTime, openSheet, state, toast } from './ui.js?v=16';
-import { render } from './views.js?v=16';
+import * as db from './db.js?v=17';
+import * as core from './core.js?v=17';
+import * as sync from './sync.js?v=17';
+import { GOOGLE_CLIENT_ID } from './config.js?v=17';
+import { load } from './app.js?v=17';
+import { $, closeSheet, esc, formatDateTime, openSheet, state, toast } from './ui.js?v=17';
+import { render } from './views.js?v=17';
 
 export const TOKEN_KEY = 'financas-google-token';
 export let syncRunning = false;

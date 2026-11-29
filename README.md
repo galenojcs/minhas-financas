@@ -48,6 +48,7 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 | `js/sync.js` + `js/config.js` | Sincronização com o Google Drive |
 | `js/bosses-art.js` | Desenhos dos 8 chefões da Arena (SVG, 4 expressões cada) |
 | `js/hero.js` + `js/hero-art.js` | Regras e desenhos do herói |
+| `js/art-kit.js` | Cores e degradês usados pelos desenhos (herói e chefões) |
 | `js/app.js` | Ponto de entrada: carrega os dados, liga os eventos e começa |
 | `js/ui.js` | Estado do app, painel inferior, avisos e tema |
 | `js/views.js` | Telas principais (início, lançamentos, calendário, relatórios, contas, orçamento, ajustes) |
@@ -56,7 +57,7 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 | `js/arena.js` | Arena: herói e chefões |
 | `js/files.js` | Backup, CSV, importação de extrato e lembretes |
 | `js/sync-ui.js` | Telas e controle da sincronização |
-| `tests/` | Testes das contas de dinheiro (abra `tests/index.html` no navegador) |
+| `tests/` | Testes das contas de dinheiro (`tests/index.html`) e conferência dos desenhos (`tests/arte.html`) |
 | `sw.js` + `manifest.webmanifest` | Instalação e funcionamento offline |
 
 ## Rodar no PC
@@ -66,6 +67,7 @@ python -m http.server 8080
 Depois, abra http://localhost:8080.
 
 Testes: com o servidor ligado, abra http://localhost:8080/tests/ e confira se todos passam antes de publicar.
+Desenhos: http://localhost:8080/tests/arte.html mostra todos os heróis e chefões em todas as fases.
 
 ## Usar no celular
 O PWA precisa estar num endereço `https`. O jeito mais simples e gratuito é o GitHub Pages:
