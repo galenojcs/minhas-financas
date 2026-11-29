@@ -33,7 +33,7 @@ def main():
         edit(f'js/{js.name}', lambda t: imp.sub(rf"\1?v={v}'", t))
 
     # index.html: script e CSS
-    edit('index.html', lambda t: re.sub(r'(js/app\.js|css/app\.css)(\?v=\d+)?"', rf'\1?v={v}"', t))
+    edit('index.html', lambda t: re.sub(r'(js/[\w-]+\.js|css/app\.css)(\?v=\d+)?"', rf'\1?v={v}"', t))
 
     # sw.js: nome do cache e lista de arquivos
     def sw(t):

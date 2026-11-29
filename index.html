@@ -2,30 +2,22 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
+  <!-- Política de segurança: só roda scripts do próprio app e do login do Google,
+       e só conversa com o próprio site e com o Google Drive. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Minhas Finanças</title>
   <meta name="description" content="Controle de receitas, despesas e orçamento mensal.">
   <meta name="theme-color" content="#14213d" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#1f3a8a" media="(prefers-color-scheme: light)">
-  <script>
-    // Aplica o tema escolhido em Ajustes antes de desenhar a tela (evita piscar).
-    (function () {
-      var t = localStorage.getItem('financas-theme');
-      if (t === 'light' || t === 'dark') {
-        document.documentElement.dataset.theme = t;
-        document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
-          m.setAttribute('content', t === 'dark' ? '#14213d' : '#1f3a8a');
-        });
-      }
-    })();
-  </script>
+  <script src="js/theme.js?v=23"></script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Finanças">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/app.css?v=22">
+  <link rel="stylesheet" href="css/app.css?v=23">
 </head>
 <body>
   <header class="topbar">
@@ -56,6 +48,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="js/app.js?v=22"></script>
+  <script type="module" src="js/app.js?v=23"></script>
 </body>
 </html>

@@ -1,30 +1,31 @@
 // Service worker: guarda os arquivos do app para funcionar sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para o
 // celular baixar a nova versão.
-const VERSION = 'v22';
+const VERSION = 'v23';
 const CACHE = `financas-${VERSION}`;
 const FILES = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/app.css?v=22',
-  './js/app.js?v=22',
-  './js/ui.js?v=22',
-  './js/views.js?v=22',
-  './js/forms.js?v=22',
-  './js/goals-ui.js?v=22',
-  './js/arena.js?v=22',
-  './js/files.js?v=22',
-  './js/sync-ui.js?v=22',
-  './js/core.js?v=22',
-  './js/db.js?v=22',
-  './js/charts.js?v=22',
-  './js/statement.js?v=22',
-  './js/sync.js?v=22',
-  './js/config.js?v=22',
-  './js/bosses-art.js?v=22',
-  './js/hero.js?v=22',
-  './js/hero-art.js?v=22',
+  './css/app.css?v=23',
+  './js/app.js?v=23',
+  './js/theme.js?v=23',
+  './js/ui.js?v=23',
+  './js/views.js?v=23',
+  './js/forms.js?v=23',
+  './js/goals-ui.js?v=23',
+  './js/arena.js?v=23',
+  './js/files.js?v=23',
+  './js/sync-ui.js?v=23',
+  './js/core.js?v=23',
+  './js/db.js?v=23',
+  './js/charts.js?v=23',
+  './js/statement.js?v=23',
+  './js/sync.js?v=23',
+  './js/config.js?v=23',
+  './js/bosses-art.js?v=23',
+  './js/hero.js?v=23',
+  './js/hero-art.js?v=23',
   './img/chefoes/caveira.webp',
   './img/chefoes/dragao.webp',
   './img/chefoes/fantasma.webp',
@@ -64,8 +65,12 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache' }) : fetch(req, { cache: 'no-cache' }))
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
+        // Só guarda respostas boas: uma página de erro do servidor não pode
+        // virar a tela do app sem internet.
+        if (res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
         return res;
       })
       .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html'))),
@@ -121,7 +126,8 @@ async function checkReminders() {
     if (!due.length) return;
     const late = due.filter((i) => i.date < today).length;
     const money = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    const lines = due.slice(0, 3).map((i) => `${i.title} · ${money(i.amount)}`);
+    // "Esconder valores": a notificação aparece na tela bloqueada.
+    const lines = due.slice(0, 3).map((i) => (cfg.hideAmounts ? i.title : `${i.title} · ${money(i.amount)}`));
     if (due.length > 3) lines.push(`e mais ${due.length - 3}`);
     await self.registration.showNotification(late ? `${late} conta(s) vencida(s)` : 'Contas a vencer', {
       body: lines.join(String.fromCharCode(10)),

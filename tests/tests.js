@@ -444,6 +444,21 @@ test('repetido só na mesma conta ou cartão', () => {
   ok(!statement.isDuplicate(item, have, 'card:c'), 'cartão');
 });
 
+// ---- Segurança (análise da frente 3) ------------------------------------
+
+test('CSV exportado não vira fórmula no Excel', () => {
+  eq(['=HYPERLINK("x")', '+1', '-2', '@SOMA', 'Padaria', ''].map(core.csvText), ["'=HYPERLINK(\"x\")", "'+1", "'-2", "'@SOMA", 'Padaria', '']);
+  eq(core.toCSV([[core.csvText('=1+1'), core.centsToDecimal(-1250)]]), "'=1+1;-12,50", 'valor negativo continua número');
+});
+
+test('só cores válidas vão para o HTML', () => {
+  eq(['#c9a227', '#ABC', '#11223344'].map(core.safeColor), ['#c9a227', '#ABC', '#11223344']);
+  eq(['red" onmouseover="x', 'url(javascript:x)', '', null].map(core.safeColor), Array(4).fill(core.NEUTRAL_COLOR));
+  eq(core.withSafeColor({ id: 'a', color: 'red"x' }).color, core.NEUTRAL_COLOR);
+  const ok1 = { id: 'b', color: '#fff' };
+  ok(core.withSafeColor(ok1) === ok1, 'cor boa não copia o registro');
+});
+
 // ---- Resultado ----------------------------------------------------------
 
 const failed = results.filter((r) => !r.ok);

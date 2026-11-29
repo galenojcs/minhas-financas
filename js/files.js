@@ -1,10 +1,10 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=22';
-import * as core from './core.js?v=22';
-import * as statement from './statement.js?v=22';
-import { load } from './app.js?v=22';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, state, toast } from './ui.js?v=22';
-import { render } from './views.js?v=22';
+import * as db from './db.js?v=23';
+import * as core from './core.js?v=23';
+import * as statement from './statement.js?v=23';
+import { load } from './app.js?v=23';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, state, toast } from './ui.js?v=23';
+import { render } from './views.js?v=23';
 
 export async function exportBackup() {
   const data = await db.exportAll();
@@ -36,14 +36,14 @@ export async function exportCSV(txs, label) {
   for (const t of [...txs].sort((a, b) => a.date.localeCompare(b.date))) {
     const signed = t.type === 'expense' || t.type === 'invoice' ? -t.amount : t.amount;
     rows.push([
-      core.formatDate(t.date), t.description || '', TYPE_NAME[t.type] || t.type,
-      t.categoryId ? catById(t.categoryId).name : '',
-      t.accountId ? accById(t.accountId).name : '',
-      t.cardId ? cardById(t.cardId).name : '',
-      t.toAccountId ? accById(t.toAccountId).name : '',
+      core.formatDate(t.date), core.csvText(t.description || ''), TYPE_NAME[t.type] || t.type,
+      core.csvText(t.categoryId ? catById(t.categoryId).name : ''),
+      core.csvText(t.accountId ? accById(t.accountId).name : ''),
+      core.csvText(t.cardId ? cardById(t.cardId).name : ''),
+      core.csvText(t.toAccountId ? accById(t.toAccountId).name : ''),
       core.centsToDecimal(signed),
       core.isCardPurchase(t) ? 'Cartão' : t.paid ? 'Pago' : 'Pendente',
-      core.seriesLabel(t) || '', (t.tags || []).join(', '),
+      core.seriesLabel(t) || '', core.csvText((t.tags || []).join(', ')),
     ]);
   }
   // O "BOM" no início faz o Excel reconhecer os acentos.
@@ -218,6 +218,7 @@ export function openReminders() {
       <div class="field"><label for="r-days">Mostrar contas que vencem</label>
         <select id="r-days">${opt(0, 'Só hoje e vencidas')}${opt(1, 'Até amanhã')}${opt(3, 'Nos próximos 3 dias')}${opt(7, 'Nos próximos 7 dias')}${opt(15, 'Nos próximos 15 dias')}</select></div>
       ${supported ? `<div class="field"><label class="switch"><input type="checkbox" id="r-notify" ${r.notify ? 'checked' : ''}><span>Notificações no celular</span></label></div>
+        <div class="field"><label class="switch"><input type="checkbox" id="r-hide" ${r.hideAmounts ? 'checked' : ''}><span>Esconder os valores nas notificações (aparecem na tela bloqueada)</span></label></div>
         <p class="muted small">No Android, com o app instalado pelo Chrome, o aviso chega cerca de uma vez por dia, mesmo com o app fechado. No iPhone e no computador, o aviso fica só na tela inicial do app. No app Android nativo (futuro), os lembretes serão exatos.</p>
         <p class="small" id="r-status"></p>`
         : '<p class="muted small">Este navegador não mostra notificações. O aviso fica na tela inicial do app.</p>'}
@@ -249,7 +250,7 @@ export function openReminders() {
     e.preventDefault();
     let notify = !!$('#r-notify')?.checked;
     if (notify && !(await askPermission())) { notify = false; $('#r-notify').checked = false; if (!$('#r-errors').textContent) $('#r-errors').textContent = 'Sem permissão para notificar.'; return; }
-    state.reminders = { days: Number($('#r-days').value), notify };
+    state.reminders = { days: Number($('#r-days').value), notify, hideAmounts: !!$('#r-hide')?.checked };
     await db.setSetting('reminders', state.reminders);
     const background = await setupBackgroundReminders();
     closeSheet(); render();

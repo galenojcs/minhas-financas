@@ -797,6 +797,21 @@ export function toCSV(rows) {
 
 export const centsToDecimal = (cents) => (cents / 100).toFixed(2).replace('.', ',');
 
+// Texto que começa com = + - @ vira fórmula no Excel (ex.: mensagem de um
+// PIX "=HYPERLINK(...)"). O apóstrofo faz a planilha mostrar como texto.
+export const csvText = (v) => {
+  const s = String(v ?? '');
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+};
+
+// ---- Cores --------------------------------------------------------------
+
+// Cor que vai para o HTML (style="background:..."): só #rgb ou #rrggbb(aa).
+// Qualquer outra coisa (ex.: vinda de um backup adulterado) vira cinza.
+export const NEUTRAL_COLOR = '#8a8f98';
+export const safeColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? c : NEUTRAL_COLOR);
+export const withSafeColor = (row) => (row && row.color !== undefined && safeColor(row.color) !== row.color ? { ...row, color: safeColor(row.color) } : row);
+
 // ---- Chefões (dívidas) --------------------------------------------------
 // Cada dívida é um chefão: a vida dele é o que falta pagar. As parcelas são
 // despesas comuns ligadas à dívida (debtId). Pagar uma parcela = golpe;

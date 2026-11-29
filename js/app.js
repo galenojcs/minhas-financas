@@ -1,14 +1,14 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
-import * as db from './db.js?v=22';
-import * as core from './core.js?v=22';
-import { GOOGLE_CLIENT_ID } from './config.js?v=22';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=22';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=22';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=22';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=22';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=22';
-import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=22';
-import { listResultsHtml, openListFilters, render } from './views.js?v=22';
+import * as db from './db.js?v=23';
+import * as core from './core.js?v=23';
+import { GOOGLE_CLIENT_ID } from './config.js?v=23';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=23';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=23';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=23';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=23';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=23';
+import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=23';
+import { listResultsHtml, openListFilters, render } from './views.js?v=23';
 
 // ---- Carregar dados -----------------------------------------------------
 
@@ -16,17 +16,19 @@ import { listResultsHtml, openListFilters, render } from './views.js?v=22';
 // precisam valer mais que as exclusões (senão a sincronização os apagaria).
 export async function load({ touchDefaults = false } = {}) {
   const auto = { touch: touchDefaults };
-  state.categories = await db.getAll('categories');
+  // Cores vão direto para o HTML: só aceita cores válidas (veja core.safeColor).
+  const clean = (rows) => rows.map(core.withSafeColor);
+  state.categories = clean(await db.getAll('categories'));
   if (!state.categories.length && !(await db.getSetting('seeded'))) {
     await db.putMany('categories', core.DEFAULT_CATEGORIES.map((c) => ({ ...c })), auto);
     await db.setSetting('seeded', true);
-    state.categories = await db.getAll('categories');
+    state.categories = clean(await db.getAll('categories'));
   }
 
-  state.accounts = await db.getAll('accounts');
+  state.accounts = clean(await db.getAll('accounts'));
   if (!state.accounts.length) {
     await db.put('accounts', { ...core.DEFAULT_ACCOUNT, createdAt: Date.now() }, auto);
-    state.accounts = await db.getAll('accounts');
+    state.accounts = clean(await db.getAll('accounts'));
   }
   state.accounts.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
@@ -56,8 +58,8 @@ export async function load({ touchDefaults = false } = {}) {
   if (oldBudgets.length) await db.setSetting('budgetsMigrated', true);
   state.plans = new Map(plans.map((p) => [p.month, p]));
 
-  state.cards = (await db.getAll('cards')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  state.goals = (await db.getAll('goals')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  state.cards = clean(await db.getAll('cards')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  state.goals = clean(await db.getAll('goals')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   state.debts = (await db.getAll('debts')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   state.profile = (await db.get('profile', 'hero')) || null;
 
