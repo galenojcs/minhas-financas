@@ -626,6 +626,34 @@ test('melhor cartão para comprar hoje', () => {
   eq([best.card.id, best.days, best.due], ['k2', 40, '2027-01-08']);
 });
 
+// ---- Desempenho (análise da frente 6) -----------------------------------
+
+test('junção: fotos iguais não contam como mudança', () => {
+  const snap = { stores: { transactions: [tx({ id: 'a', updatedAt: 500 }), tx({ id: 'b', updatedAt: 600 })], goals: [{ id: 'g', deposits: [{ id: 'd', amount: 1, date: '2026-01-01' }], updatedAt: 700 }] }, deleted: [{ key: 'transactions:z', deletedAt: 900 }] };
+  const copy = JSON.parse(JSON.stringify(snap));
+  const r = mergeSnapshots(snap, copy, 1000);
+  eq([r.localChanged, r.remoteChanged], [false, false]);
+  const legacy = (amount) => ({ stores: { categories: [{ id: 'c', name: 'X', amount, updatedAt: 1 }] }, deleted: [] });
+  eq(mergeSnapshots(legacy(1), legacy(2), 1000).localChanged, true, 'dado antigo sem hora: compara o conteúdo');
+});
+
+test('faturas guardadas durante a tela dão o mesmo resultado', () => {
+  const c2 = { id: 'k2', closingDay: 25, dueDay: 5 };
+  const txs = [tx({ amount: 1000, date: '2026-02-10', accountId: null, cardId: 'c' }), tx({ amount: 700, date: '2026-02-26', accountId: null, cardId: 'k2' })];
+  const plain = [core.unpaidInvoices([card, c2], txs, '2026-12-31', '2026-03-01'), core.invoiceInfo(card, txs, '2026-07', '2026-03-01')];
+  const cached = core.withCache(() => [core.unpaidInvoices([card, c2], txs, '2026-12-31', '2026-03-01'), core.invoiceInfo(card, txs, '2026-07', '2026-03-01')]);
+  eq(cached[0].map((i) => [i.card.id, i.key, i.remaining]), plain[0].map((i) => [i.card.id, i.key, i.remaining]));
+  eq([cached[1].total, cached[1].status], [plain[1].total, plain[1].status], 'mês vazio fora do cálculo guardado');
+});
+
+test('meses no orçamento contam compras de 2 meses antes (pela data da fatura)', () => {
+  const c2 = { id: 'k2', closingDay: 25, dueDay: 5 };
+  const buy = tx({ amount: 1000, date: '2026-01-26', accountId: null, cardId: 'k2', categoryId: 'cx' }); // fatura de fevereiro, vence 05/03
+  const plan = (limit) => new Map([['2026-03', { month: '2026-03', income: 0, limits: { cx: limit }, cardMode: 'invoice' }]]);
+  eq(hero.monthsWithinBudget([buy], plan(500), [c2], '2026-04'), 0, 'a compra de janeiro estoura março');
+  eq(hero.monthsWithinBudget([buy], plan(2000), [c2], '2026-04'), 1);
+});
+
 // ---- Banco de dados (num banco de teste à parte) ------------------------
 
 const backupFixture = async () => {

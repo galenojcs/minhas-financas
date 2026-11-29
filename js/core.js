@@ -385,9 +385,15 @@ export function isBusinessDay(dateISO) {
   return weekday !== 0 && weekday !== 6 && !holidays(y).has(dateISO);
 }
 
+// Guardado por data: a lista chama isto para cada lançamento a cada desenho.
+const businessDayCache = new Map();
 export function nextBusinessDay(dateISO) {
-  let d = dateISO;
+  let d = businessDayCache.get(dateISO);
+  if (d) return d;
+  d = dateISO;
   while (!isBusinessDay(d)) d = addDaysISO(d, 1);
+  if (businessDayCache.size > 20000) businessDayCache.clear();
+  businessDayCache.set(dateISO, d);
   return d;
 }
 
@@ -447,7 +453,30 @@ export function repairTransactions(transactions, accounts) {
 //   remaining: o que falta (total − pago − crédito) · creditLeft: crédito que sobra
 // Pagamento agendado (paid: false) já cobre a fatura, mas a situação fica
 // "Pagamento agendado" até ser marcado como pago.
+// Uma tela chama as faturas de 4 a 5 vezes (saldo previsto, "A pagar",
+// contas a vencer, chefões, herói). Dentro de withCache(fn) os dados não
+// mudam, então cada cartão é calculado uma vez só.
+let invoiceCache = null;
+export function withCache(fn) {
+  if (invoiceCache) return fn();
+  invoiceCache = new Map();
+  try { return fn(); } finally { invoiceCache = null; }
+}
+
 export function cardInvoices(card, transactions, today = todayISO(), extraKeys = []) {
+  if (!invoiceCache) return buildCardInvoices(card, transactions, today, extraKeys);
+  const key = `${card.id}|${today}`;
+  let entry = invoiceCache.get(key);
+  if (!entry || entry.card !== card || entry.transactions !== transactions) {
+    entry = { card, transactions, ledger: buildCardInvoices(card, transactions, today) };
+    invoiceCache.set(key, entry);
+  }
+  // Mês sem compras nem pagamentos não está no cálculo guardado: calcula à parte.
+  if (extraKeys.some((k) => !entry.ledger.has(k))) return buildCardInvoices(card, transactions, today, extraKeys);
+  return entry.ledger;
+}
+
+function buildCardInvoices(card, transactions, today, extraKeys = []) {
   const byKey = new Map();
   const slot = (key) => {
     if (!byKey.has(key)) byKey.set(key, { purchases: [], payments: [] });

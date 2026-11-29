@@ -1,7 +1,7 @@
 // Sincronização com o Google Drive do próprio usuário.
 // Os dados ficam num arquivo da pasta escondida "appDataFolder": só este
 // app enxerga, e o arquivo não aparece entre os arquivos do Drive.
-import { SYNC_STORES, keyOf } from './db.js?v=26';
+import { SYNC_STORES, keyOf } from './db.js?v=28';
 
 const FILE_NAME = 'financas-sync.json';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
@@ -58,21 +58,40 @@ export function mergeSnapshots(local, remote, now = Date.now()) {
   }
   const deleted = [...tombs.values()].filter((t) => t.deletedAt >= limit);
   const merged = { stores, deleted };
-  return {
-    merged,
-    localChanged: fingerprint(merged) !== fingerprint(local),
-    remoteChanged: fingerprint(merged) !== fingerprint(remote),
-  };
+  return { merged, localChanged: differs(merged, local), remoteChanged: differs(merged, remote) };
 }
 
-// Texto estável de uma foto (para saber se algo mudou).
-function fingerprint(snap) {
-  const sortObj = (v) => (Array.isArray(v) ? v.map(sortObj) : v && typeof v === 'object'
-    ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortObj(v[k])])) : v);
-  const parts = SYNC_STORES.map((name) => (snap.stores?.[name] || [])
-    .map((r) => JSON.stringify(sortObj(r))).sort().join('\n'));
-  parts.push((snap.deleted || []).map((t) => `${t.key}@${t.deletedAt}`).sort().join('\n'));
-  return parts.join('\n--\n');
+// ---- Algo mudou? --------------------------------------------------------
+// Antes, as três fotos inteiras viravam texto a cada sincronização (lento
+// com anos de dados). Agora compara registro a registro: mesma hora de
+// alteração = mesma versão (é a própria regra da junção). Só objetivos
+// (que são juntados) e dados antigos sem hora (0 ou 1) são comparados pelo
+// conteúdo.
+const sortObj = (v) => (Array.isArray(v) ? v.map(sortObj) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortObj(v[k])])) : v);
+const stableText = (row) => JSON.stringify(sortObj(row));
+
+function sameRow(name, a, b) {
+  if (a === b) return true;
+  const ua = a.updatedAt || 0;
+  if (ua !== (b.updatedAt || 0)) return false;
+  if (ua > 1 && name !== 'goals') return true;
+  return stableText(a) === stableText(b);
+}
+
+function differs(merged, snap) {
+  for (const name of SYNC_STORES) {
+    const rows = snap.stores?.[name] || [];
+    const mine = merged.stores[name];
+    if (rows.length !== mine.length) return true;
+    const byKey = new Map(rows.map((r) => [keyOf(name, r), r]));
+    for (const row of mine) {
+      const other = byKey.get(keyOf(name, row));
+      if (!other || !sameRow(name, row, other)) return true;
+    }
+  }
+  const tombKeys = (list) => (list || []).map((t) => `${t.key}@${t.deletedAt}`).sort().join('\n');
+  return tombKeys(merged.deleted) !== tombKeys(snap.deleted);
 }
 
 // ---- Login do Google (Google Identity Services) -------------------------

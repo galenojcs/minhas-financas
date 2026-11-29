@@ -7,7 +7,7 @@
 import {
   byMonth, summarize, monthKey, shiftMonth, todayISO, isCardPurchase, lateEstimate, isLate, spentValue, nextBusinessDay,
   goalProgress, debtStatus, cardBosses, planExpenses, planTotals, addMonthsISO,
-} from './core.js?v=26';
+} from './core.js?v=28';
 
 const phaseOf = (ratio) => (ratio <= 0 ? 'dead' : ratio > 0.66 ? 'full' : ratio > 0.33 ? 'hurt' : 'weak');
 
@@ -55,19 +55,42 @@ export function heroShield(goals, transactions, key, today = todayISO()) {
 }
 
 // Meses (já fechados) em que o gasto ficou dentro do planejamento.
+// As despesas são separadas por mês uma vez só (antes, cada planejamento
+// percorria todos os lançamentos). Pela data da fatura, uma compra vence no
+// máximo 2 meses depois: bastam o mês do plano e os 2 anteriores.
 export function monthsWithinBudget(transactions, plans, cards, key) {
+  const byMonthIndex = new Map();
+  for (const t of transactions) {
+    if (t.type !== 'expense') continue;
+    const m = monthKey(t.date);
+    if (!byMonthIndex.has(m)) byMonthIndex.set(m, []);
+    byMonthIndex.get(m).push(t);
+  }
   let count = 0;
   for (const plan of plans.values?.() || []) {
     if (plan.month >= key) continue;
     const totals = planTotals(plan);
     if (!totals.limitsTotal) continue;
-    const spent = planExpenses(transactions, cards, plan.month, plan.cardMode).reduce((s, t) => s + spentValue(t), 0);
+    const near = [-2, -1, 0].flatMap((d) => byMonthIndex.get(shiftMonth(plan.month, d)) || []);
+    const spent = planExpenses(near, cards, plan.month, plan.cardMode).reduce((s, t) => s + spentValue(t), 0);
     if (spent <= totals.limitsTotal) count += 1;
   }
   return count;
 }
 
-const endOfDayMs = (iso) => new Date(`${iso}T23:59:59`).getTime();
+// Hora do início e do fim de um dia, guardadas por data (eram calculadas de
+// novo para cada lançamento).
+const dayMsCache = new Map();
+function dayMs(iso) {
+  let v = dayMsCache.get(iso);
+  if (!v) {
+    v = { start: new Date(`${iso}T00:00:00`).getTime(), end: new Date(`${iso}T23:59:59`).getTime() };
+    if (dayMsCache.size > 20000) dayMsCache.clear();
+    dayMsCache.set(iso, v);
+  }
+  return v;
+}
+const endOfDayMs = (iso) => dayMs(iso).end;
 
 // Meses (já fechados) em que todas as contas agendadas foram pagas em dia.
 // Conta agendada = lançada antes do vencimento (createdAt < data).
@@ -76,7 +99,7 @@ export function monthsAllOnTime(transactions, key) {
   for (const t of transactions) {
     if (t.type !== 'expense' || isCardPurchase(t)) continue;
     const m = monthKey(t.date);
-    if (m >= key || !(t.createdAt < new Date(`${t.date}T00:00:00`).getTime())) continue;
+    if (m >= key || !(t.createdAt < dayMs(t.date).start)) continue;
     // Em dia = pago até o vencimento ou o próximo dia útil (venceu no sábado, pagou na segunda).
     const onTime = t.paid && (!(t.updatedAt > 1) || t.updatedAt <= endOfDayMs(nextBusinessDay(t.date)));
     months.set(m, (months.get(m) ?? true) && onTime);

@@ -1,12 +1,12 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=26';
-import { donut, bars, line } from './charts.js?v=26';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=26';
-import { syncReminderQueue } from './files.js?v=26';
-import { goalMini, viewGoals } from './goals-ui.js?v=26';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=26';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=26';
+import * as core from './core.js?v=28';
+import { donut, bars, line } from './charts.js?v=28';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=28';
+import { syncReminderQueue } from './files.js?v=28';
+import { goalMini, viewGoals } from './goals-ui.js?v=28';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=28';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, state } from './ui.js?v=28';
 
 export const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena' };
 
@@ -18,9 +18,12 @@ export function render() {
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.view === state.view));
   const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, reports: viewReports, goals: viewGoals, bosses: viewBosses };
-  $('#view').innerHTML = views[state.view]();
-  if (state.view === 'bosses' || state.view === 'home') checkBossAttacks();
-  syncReminderQueue();
+  // Durante o desenho os dados não mudam: as faturas são calculadas uma vez.
+  core.withCache(() => {
+    $('#view').innerHTML = views[state.view]();
+    if (state.view === 'bosses' || state.view === 'home') checkBossAttacks();
+    syncReminderQueue();
+  });
 }
 
 export function txRow(t) {
@@ -189,7 +192,10 @@ export const activeFilterCount = () => Object.values(state.listFilter).filter(Bo
 export function filteredList() {
   const q = core.normalizeText(state.query);
   let txs = q ? state.transactions : monthTx();
-  if (q) txs = txs.filter((t) => q.split(/\s+/).every((w) => searchText(t).includes(w)));
+  if (q) {
+    const words = q.split(/\s+/);
+    txs = txs.filter((t) => { const text = searchText(t); return words.every((w) => text.includes(w)); });
+  }
   if (state.filter === 'pending') txs = txs.filter((t) => !t.paid);
   else if (state.filter !== 'all') txs = txs.filter((t) => t.type === state.filter);
   const f = state.listFilter;
@@ -205,16 +211,26 @@ export function filteredList() {
   return txs;
 }
 
+// Busca em todos os meses pode achar centenas de lançamentos: mostra os
+// LIST_PAGE mais recentes e um botão "Mostrar mais" (desenhar tudo de uma vez
+// travava a digitação no celular). Nova busca ou filtro volta para o começo.
+export const LIST_PAGE = 100;
+let listPage = { sig: '', limit: LIST_PAGE };
+export function showMoreResults() { listPage.limit += 2 * LIST_PAGE; }
+
 export function listResultsHtml() {
   const txs = filteredList();
-  const groups = core.groupByDay(txs);
   const sum = core.summarize(txs);
   const searching = !!core.normalizeText(state.query) || activeFilterCount() || state.filter !== 'all';
+  const sig = JSON.stringify([state.query, state.filter, state.listFilter, state.month]);
+  if (sig !== listPage.sig) listPage = { sig, limit: LIST_PAGE };
+  const shown = searching && txs.length > listPage.limit ? core.sortByDateDesc(txs).slice(0, listPage.limit) : txs;
+  const groups = core.groupByDay(shown);
   // "Saldo no fim do dia" só faz sentido vendo o mês inteiro, sem filtros.
   const showDayBalance = !searching;
   return `
     ${searching ? `<p class="muted small result-info">${txs.length} lançamento(s)${state.query.trim() ? ' em todos os meses' : ''} ·
-      <span class="income">+${core.formatMoney(sum.income)}</span> · <span class="expense">−${core.formatMoney(sum.expense)}</span></p>` : ''}
+      <span class="income">+${core.formatMoney(sum.income)}</span> · <span class="expense">−${core.formatMoney(sum.expense)}</span>${shown.length < txs.length ? ` · mostrando os ${shown.length} mais recentes` : ''}</p>` : ''}
     ${groups.length ? groups.map((g) => `
       <div class="day">
         <div class="day-head"><span>${core.formatDate(g.date)}</span>
@@ -222,7 +238,8 @@ export function listResultsHtml() {
         <div class="tx-list">${g.items.map(txRow).join('')}</div>
         ${showDayBalance ? `<div class="day-balance">Saldo no fim do dia <strong>${core.formatMoney(core.balanceAtEndOfDay(state.accounts, state.transactions, g.date))}</strong></div>` : ''}
       </div>`).join('')
-      : emptyState('📭', searching ? 'Nada encontrado.' : 'Nenhum lançamento neste mês.')}`;
+      : emptyState('📭', searching ? 'Nada encontrado.' : 'Nenhum lançamento neste mês.')}
+    ${shown.length < txs.length ? `<button class="btn secondary" type="button" data-action="list-more">Mostrar mais (faltam ${txs.length - shown.length})</button>` : ''}`;
 }
 
 export function viewList() {

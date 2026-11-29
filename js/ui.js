@@ -1,6 +1,6 @@
 // Estado do app e peças de interface usadas por todas as telas
 // (painel inferior, aviso rápido, formatação).
-import * as core from './core.js?v=26';
+import * as core from './core.js?v=28';
 
 export const $ = (sel) => document.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,8 +73,11 @@ export function toast(msg) {
   toast.t = setTimeout(() => { el.hidden = true; }, msg.length > 60 ? 6000 : 2400);
 }
 
+// Um formatador só (toLocaleString com opções cria um novo a cada chamada:
+// a busca chamava isto para cada lançamento e ficava lenta).
+const inputNumber = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function centsToInput(cents) {
-  return (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return inputNumber.format(cents / 100);
 }
 
 export const accountOptions = (selected) => state.accounts.map((a) =>

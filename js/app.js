@@ -1,14 +1,14 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
-import * as db from './db.js?v=26';
-import * as core from './core.js?v=26';
-import { GOOGLE_CLIENT_ID } from './config.js?v=26';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=26';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=26';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=26';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=26';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=26';
-import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=26';
-import { listResultsHtml, openListFilters, render } from './views.js?v=26';
+import * as db from './db.js?v=28';
+import * as core from './core.js?v=28';
+import { GOOGLE_CLIENT_ID } from './config.js?v=28';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=28';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=28';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=28';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=28';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=28';
+import { $, closeSheet, emptyState, setTheme, state, toast } from './ui.js?v=28';
+import { listResultsHtml, openListFilters, render, showMoreResults } from './views.js?v=28';
 
 // ---- Carregar dados -----------------------------------------------------
 
@@ -85,6 +85,8 @@ export async function load({ touchDefaults = false } = {}) {
     fileId: await db.getSetting('syncFileId', null),
   });
 }
+
+const SEARCH_PAUSE_MS = 200;
 
 export function bind() {
   $('#prev-month').addEventListener('click', () => { state.month = core.shiftMonth(state.month, -1); render(); });
@@ -192,6 +194,7 @@ export function bind() {
         await load(); render(); toast('Dados de antes restaurados');
         return;
       }
+      case 'list-more': showMoreResults(); $('#list-results').innerHTML = listResultsHtml(); return;
       case 'sync': return openSyncSheet();
       case 'sync-now': return runSync({ interactive: true });
       case 'backup-snooze':
@@ -200,11 +203,17 @@ export function bind() {
     }
   });
 
-  // A busca atualiza só a lista (sem redesenhar a tela) para não perder o foco.
+  // A busca atualiza só a lista (sem redesenhar a tela) para não perder o foco,
+  // e espera uma pausa na digitação (buscar a cada letra travava o celular).
+  let searchTimer = null;
   $('#view').addEventListener('input', (e) => {
     if (e.target.id !== 'list-search') return;
     state.query = e.target.value;
-    $('#list-results').innerHTML = listResultsHtml();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const box = $('#list-results');
+      if (box) box.innerHTML = listResultsHtml();
+    }, SEARCH_PAUSE_MS);
   });
 
   $('#view').addEventListener('change', (e) => {
