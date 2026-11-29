@@ -1,11 +1,11 @@
 // Telas e navegação. Usa db.js (dados) e core.js (regras).
-import * as db from './db.js?v=13';
-import * as core from './core.js?v=13';
-import { donut, bars, line } from './charts.js?v=13';
-import * as statement from './statement.js?v=13';
-import * as sync from './sync.js?v=13';
-import { GOOGLE_CLIENT_ID } from './config.js?v=13';
-import * as art from './bosses-art.js?v=13';
+import * as db from './db.js?v=14';
+import * as core from './core.js?v=14';
+import { donut, bars, line } from './charts.js?v=14';
+import * as statement from './statement.js?v=14';
+import * as sync from './sync.js?v=14';
+import { GOOGLE_CLIENT_ID } from './config.js?v=14';
+import * as art from './bosses-art.js?v=14';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1597,11 +1597,20 @@ function lairStyle(model) {
   return `--lair-l:${l};--lair-d:${d}`;
 }
 
+// Porcentagem de vida que ainda resta (nunca mostra 0% se ainda há vida).
+const pctLabel = (ratio) => {
+  const p = Math.max(0, Math.min(100, ratio * 100));
+  return p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`;
+};
+const hpLevel = (ratio) => (ratio > 0.66 ? 'high' : ratio > 0.33 ? 'mid' : 'low');
+
+// Barra de vida: colorida = vida que resta; cinza = vida que o chefão já perdeu.
 function hpBar(ratio, extraClass = '') {
   const pct = Math.max(0, Math.min(100, ratio * 100));
-  const level = ratio > 0.66 ? 'high' : ratio > 0.33 ? 'mid' : 'low';
-  return `<div class="hp ${level} ${extraClass}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Vida do chefão">
-    <span style="width:${pct}%"></span></div>`;
+  return `<div class="hp-row ${extraClass}">
+    <div class="hp ${hpLevel(ratio)}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Vida do chefão: ${pctLabel(ratio)}">
+      <span style="width:${pct}%"></span></div>
+    <b class="hp-pct">${pctLabel(ratio)}</b></div>`;
 }
 
 // Barra de vida em segmentos: um por parcela (vermelhos = atrasadas).
@@ -1611,10 +1620,10 @@ function segBar(s) {
   const filled = s.remainingCount;
   const ghost = lastHit?.debtId === s.debt.id ? lastHit.count : 0;
   const late = s.overdue.length;
-  const level = s.ratio > 0.66 ? 'high' : s.ratio > 0.33 ? 'mid' : 'low';
+  const level = hpLevel(s.ratio);
   let cells = '';
   for (let i = 0; i < total; i++) {
-    const cls = i < filled ? (i < late ? 'on late' : 'on') : i < filled + ghost ? 'ghost' : '';
+    const cls = i < filled ? (i < late ? 'on late' : 'on') : i < filled + ghost ? 'lost ghost' : 'lost';
     cells += `<i class="${cls}"></i>`;
   }
   return `<div class="seg-hp ${level}" role="meter" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${filled}"
