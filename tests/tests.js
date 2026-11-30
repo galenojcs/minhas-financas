@@ -421,6 +421,37 @@ test('junção: depósitos no mesmo objetivo em dois aparelhos somam', () => {
   eq(mergeSnapshots(phone, removedOnPc, 1000).merged.stores.goals[0].deposits.map((d) => d.id), ['dA', 'dB'], 'depósito removido não volta');
 });
 
+test('junção: conta e dívida cadastradas nos dois aparelhos viram uma só', () => {
+  const debt = (id, acc, at) => ({ id, name: 'Empréstimo Banco', kind: 'emprestimo', installmentValue: 50000, installments: 10, accountId: acc, createdAt: at, updatedAt: at });
+  const inst = (id, debtId, acc, date, paid) => ({ id, type: 'expense', amount: 50000, date, debtId, accountId: acc, paid, updatedAt: 5 });
+  const phone = { stores: {
+    accounts: [{ id: 'acc-carteira', name: 'Carteira' }, { id: 'a1', name: 'Nubank', createdAt: 10, updatedAt: 10, initialBalance: 100 }],
+    cards: [{ id: 'c1', name: 'Roxo', payAccountId: 'a1', updatedAt: 3 }],
+    debts: [debt('d1', 'a1', 10)],
+    transactions: [inst('t1', 'd1', 'a1', '2026-12-05', false), inst('t2', 'd1', 'a1', '2027-01-05', false), { id: 'x1', type: 'expense', amount: 900, date: '2026-11-02', accountId: 'a1', updatedAt: 5 }],
+  }, deleted: [] };
+  const pc = { stores: {
+    accounts: [{ id: 'acc-carteira', name: 'Carteira' }, { id: 'a2', name: ' nubank ', createdAt: 20, updatedAt: 30, initialBalance: 250 }],
+    debts: [debt('d2', 'a2', 20)],
+    transactions: [inst('t3', 'd2', 'a2', '2026-12-05', false), inst('t4', 'd2', 'a2', '2027-02-05', false), { id: 'x2', type: 'transfer', amount: 100, date: '2026-11-03', accountId: 'acc-carteira', toAccountId: 'a2', updatedAt: 5 }],
+  }, deleted: [] };
+  const { merged, remoteChanged } = mergeSnapshots(phone, pc, 1000);
+  const s = merged.stores;
+  eq(s.accounts.map((a) => [a.id, a.initialBalance]), [['acc-carteira', undefined], ['a1', 250]], 'fica o id mais antigo com o saldo alterado por último');
+  eq(s.debts.map((d) => d.id), ['d1'], 'uma dívida só');
+  eq(s.transactions.map((t) => t.id).sort(), ['t1', 't2', 't4', 'x1', 'x2'], 'parcela repetida (mesma data) sai, a que falta fica');
+  ok(s.transactions.every((t) => !t.debtId || t.debtId === 'd1'), 'parcelas apontam para a dívida que ficou');
+  ok(s.transactions.every((t) => t.accountId !== 'a2' && t.toAccountId !== 'a2'), 'lançamentos apontam para a conta que ficou');
+  eq(s.cards[0].payAccountId, 'a1', 'cartão aponta para a conta que ficou');
+  const gone = merged.deleted.map((t) => t.key).sort();
+  eq(gone, ['accounts:a2', 'debts:d2', 'transactions:t3'], 'repetidas somem também nos outros aparelhos');
+  ok(remoteChanged, 'envia a correção para o Drive');
+  // O outro aparelho (ainda com as repetidas) recebe a correção e não volta a duplicar.
+  const again = mergeSnapshots(pc, merged, 2000);
+  eq([again.merged.stores.accounts.length, again.merged.stores.debts.length, again.merged.stores.transactions.length], [2, 1, 5], 'o PC fica igual');
+  eq(mergeSnapshots(merged, merged, 3000).localChanged, false, 'sem repetidas, nada muda');
+});
+
 test('extrato CSV com linhas antes do cabeçalho e linhas de saldo', () => {
   const items = statement.parseCSV('Extrato Conta Corrente\nAgência 1234 Conta 56789-0\n\nData;Histórico;Valor\n31/10/2026;Saldo Anterior;1.500,00\n01/11/2026;PADARIA;-12,50\n02/11/2026;PIX RECEBIDO;100,00\n02/11/2026;S A L D O;1.587,50\n');
   eq(items.map((i) => [i.date, i.description, i.amount]), [['2026-11-01', 'PADARIA', -1250], ['2026-11-02', 'PIX RECEBIDO', 10000]]);

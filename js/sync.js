@@ -1,7 +1,8 @@
 // Sincronização com o Google Drive do próprio usuário.
 // Os dados ficam num arquivo da pasta escondida "appDataFolder": só este
 // app enxerga, e o arquivo não aparece entre os arquivos do Drive.
-import { SYNC_STORES, keyOf } from './db.js?v=34';
+import { SYNC_STORES, keyOf } from './db.js?v=35';
+import { dedupeSnapshot } from './core.js?v=35';
 
 const FILE_NAME = 'financas-sync.json';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
@@ -57,7 +58,8 @@ export function mergeSnapshots(local, remote, now = Date.now()) {
       .map(([, row]) => row);
   }
   const deleted = [...tombs.values()].filter((t) => t.deletedAt >= limit);
-  const merged = { stores, deleted };
+  // Conta ou dívida cadastrada nos dois aparelhos vira uma só.
+  const { snap: merged } = dedupeSnapshot({ stores, deleted }, now);
   return { merged, localChanged: differs(merged, local), remoteChanged: differs(merged, remote) };
 }
 

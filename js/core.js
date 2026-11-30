@@ -1155,3 +1155,83 @@ export function lastLike(transactions, description, type) {
 export function daysSince(ms, today = todayISO()) {
   return ms ? daysBetween(isoFromMs(ms), today) : Infinity;
 }
+
+// ---- Registros repetidos entre aparelhos --------------------------------
+// A sincronização junta os registros pelo id. Uma conta ou dívida cadastrada
+// à mão em dois aparelhos (antes de ligar o Drive) tem ids diferentes e
+// apareceria duas vezes. Aqui as repetidas viram uma só: fica o id da mais
+// antiga, com os dados da alterada por último; lançamentos, cartões e
+// dívidas passam a apontar para ela, e parcelas iguais (mesma data e valor)
+// da dívida repetida são descartadas. Função pura: devolve a foto nova e as
+// marcas de exclusão dos registros que sumiram.
+const sameText = (s) => String(s || '').trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+const DEDUPE_KEYS = {
+  accounts: (a) => `${sameText(a.name)}|${a.kind || ''}`,
+  debts: (d) => `${sameText(d.name)}|${d.kind || ''}|${d.installmentValue || 0}|${d.installments || 0}`,
+};
+
+function groupRepeated(rows, keyFn) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = keyFn(row);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const replace = new Map(); // id repetido -> id que fica
+  const keep = [];
+  const merged = new Set(); // ids que ficaram no lugar de outros
+  for (const group of groups.values()) {
+    if (group.length === 1) { keep.push(group[0]); continue; }
+    const byAge = [...group].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
+    const newest = [...group].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    const first = byAge[0];
+    keep.push({ ...newest, id: first.id, createdAt: first.createdAt });
+    merged.add(first.id);
+    for (const row of byAge.slice(1)) replace.set(row.id, first.id);
+  }
+  return { keep, replace, merged };
+}
+
+export function dedupeSnapshot(snap, now = Date.now()) {
+  const stores = { ...snap.stores };
+  const tombs = [];
+  const touched = (row) => ({ ...row, updatedAt: now });
+  const accounts = groupRepeated(stores.accounts || [], DEDUPE_KEYS.accounts);
+  const debts = groupRepeated(stores.debts || [], DEDUPE_KEYS.debts);
+  if (!accounts.replace.size && !debts.replace.size) return { snap, changed: false };
+
+  const acc = (id) => accounts.replace.get(id) || id;
+  for (const id of accounts.replace.keys()) tombs.push({ key: `accounts:${id}`, store: 'accounts', id, deletedAt: now });
+  for (const id of debts.replace.keys()) tombs.push({ key: `debts:${id}`, store: 'debts', id, deletedAt: now });
+  // O que ficou no lugar das repetidas é gravado como alteração nova (para
+  // valer nos outros aparelhos, que ainda têm a versão antiga).
+  stores.accounts = accounts.keep.map((a) => (accounts.merged.has(a.id) ? touched(a) : a));
+  stores.debts = debts.keep.map((d) => {
+    if (accounts.replace.has(d.accountId)) return touched({ ...d, accountId: acc(d.accountId) });
+    return debts.merged.has(d.id) ? touched(d) : d;
+  });
+  stores.cards = (stores.cards || []).map((c) => (accounts.replace.has(c.payAccountId)
+    ? touched({ ...c, payAccountId: acc(c.payAccountId) }) : c));
+
+  // Parcelas que a dívida que fica já tem (mesma data e valor).
+  const txs = stores.transactions || [];
+  const kept = new Set();
+  for (const t of txs) if (t.debtId && !debts.replace.has(t.debtId)) kept.add(`${t.debtId}|${t.type}|${t.date}|${t.amount}`);
+  const out = [];
+  for (const t of txs) {
+    let row = t;
+    if (t.debtId && debts.replace.has(t.debtId)) {
+      const debtId = debts.replace.get(t.debtId);
+      const key = `${debtId}|${t.type}|${t.date}|${t.amount}`;
+      if (kept.has(key)) { tombs.push({ key: `transactions:${t.id}`, store: 'transactions', id: t.id, deletedAt: now }); continue; }
+      kept.add(key);
+      row = { ...row, debtId };
+    }
+    if (accounts.replace.has(row.accountId) || accounts.replace.has(row.toAccountId)) {
+      row = { ...row, accountId: row.accountId && acc(row.accountId), toAccountId: row.toAccountId && acc(row.toAccountId) };
+    }
+    out.push(row === t ? t : touched(row));
+  }
+  stores.transactions = out;
+  return { snap: { ...snap, stores, deleted: [...(snap.deleted || []), ...tombs] }, changed: true };
+}

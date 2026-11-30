@@ -1,11 +1,11 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=34';
-import * as core from './core.js?v=34';
+import * as db from './db.js?v=35';
+import * as core from './core.js?v=35';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=34';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=34';
-import { txRow } from './rows.js?v=34';
+import { afterHit, openDebtForm } from './arena.js?v=35';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=35';
+import { txRow } from './rows.js?v=35';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
