@@ -1,12 +1,12 @@
 // Arena: o herói e os chefões (dívidas).
-import * as db from './db.js?v=56';
-import * as core from './core.js?v=56';
-import * as art from './bosses-art.js?v=56';
-import * as hero from './hero.js?v=56';
-import * as heroArt from './hero-art.js?v=56';
-import { openTransactionForm, togglePaid } from './forms.js?v=56';
-import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=56';
-import { txRow } from './rows.js?v=56';
+import * as db from './db.js?v=57';
+import * as core from './core.js?v=57';
+import * as art from './bosses-art.js?v=57';
+import * as hero from './hero.js?v=57';
+import * as heroArt from './hero-art.js?v=57';
+import { openTransactionForm, togglePaid } from './forms.js?v=57';
+import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=57';
+import { txRow } from './rows.js?v=57';
 
 // ---- Herói --------------------------------------------------------------
 
@@ -208,15 +208,23 @@ export function cardBossCard(b) {
   </button>`;
 }
 
-export function bossesHomeCard() {
+// Bloco "Arena" do Início: o herói e os chefões juntos, num quadro só.
+export function arenaHomeCard() {
   const active = debtStatuses().filter((s) => !s.defeated);
   const cards = core.cardBosses(state.cards, state.transactions).active;
-  if (!active.length && !cards.length) return '';
+  const showHero = state.profile && (state.debts.length || state.cards.length);
+  const hasBosses = active.length || cards.length;
+  if (!showHero && !hasBosses) return '';
   const total = active.reduce((s, x) => s + x.hp, 0) + cards.reduce((s, b) => s + b.hp, 0);
-  return `<section class="card"><div class="card-head"><h3>⚔️ Chefões · ${core.formatMoney(total)}</h3>
-    <button class="chip" data-action="bosses">Arena</button></div>
-    <div class="boss-list">${cards.map(cardBossCard).join('')}${active.slice(0, 2).map(bossCard).join('')}</div>
-    ${active.length > 2 ? `<p class="muted small" style="margin:6px 0 0">e mais ${active.length - 2} na Arena.</p>` : ''}</section>`;
+  const count = active.length + cards.length;
+  return `<section class="card arena-home"><div class="card-head"><h3>⚔️ Arena</h3>
+    <button class="chip" data-action="bosses">Abrir Arena</button></div>
+    ${showHero ? heroPanel() : ''}
+    ${hasBosses ? `<div class="arena-sub"><span>👹 Chefões (${count})</span><strong class="expense">${core.formatMoney(total)}</strong></div>
+      <div class="boss-list">${cards.map(cardBossCard).join('')}${active.slice(0, 2).map(bossCard).join('')}</div>
+      ${active.length > 2 ? `<p class="muted small" style="margin:6px 0 0">e mais ${active.length - 2} na Arena.</p>` : ''}`
+    : '<p class="muted small" style="margin:0">Nenhum chefão ativo. 🎉</p>'}
+  </section>`;
 }
 
 export function viewBosses() {

@@ -2,7 +2,7 @@
 // design/personagens.jpg por design/recortar.py). A fase da luta aparece
 // por cima da imagem e no movimento (CSS):
 //   full = normal · hurt = curativo · weak = suor e tremendo · dead = parado e cinza
-import { placeImage, phaseMarks } from './hero-art.js?v=56';
+import { placeImage, phaseMarks } from './hero-art.js?v=57';
 
 const IMG = (key) => new URL(`../img/chefoes/${key}.webp`, import.meta.url).href;
 const SHADOW = '<ellipse class="boss-shadow" cx="60" cy="108" rx="38" ry="5" fill="#000" opacity=".16"/>';

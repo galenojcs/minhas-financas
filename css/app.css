@@ -1026,3 +1026,14 @@ button.sync-banner { cursor: pointer; }
 .segmented button:disabled { opacity: .45; cursor: not-allowed; }
 /* Os cartões de resumo usam o espaço da grade, não a margem dos blocos. */
 #view[data-view="home"] .kpis .card { margin: 0; }
+
+/* Início → Arena: herói e chefões no mesmo quadro. */
+.arena-home .hero-panel {
+  background: none; border: 0; box-shadow: none; padding: 4px 0 16px; margin: 0;
+  border-bottom: 1px solid var(--line); border-radius: 0;
+}
+.arena-sub {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  margin: 14px 0 10px; font-weight: 700;
+}
+.arena-home .boss-list { margin-bottom: 0; }
