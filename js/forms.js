@@ -1,11 +1,11 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=51';
-import * as core from './core.js?v=51';
+import * as db from './db.js?v=56';
+import * as core from './core.js?v=56';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=51';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=51';
-import { txRow } from './rows.js?v=51';
+import { afterHit, openDebtForm } from './arena.js?v=56';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=56';
+import { txRow } from './rows.js?v=56';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
@@ -874,45 +874,62 @@ export async function copyPreviousPlan() {
   toast('Planejamento copiado do mês anterior');
 }
 
-export function openCategories() {
+// Categorias: lista com Editar/Remover e o formulário (nova ou edição).
+// editId: abre já editando essa categoria.
+export function openCategories(editId = null) {
+  const editing = editId ? state.categories.find((c) => c.id === editId) : null;
+  // Com lançamentos, a categoria não troca de tipo (despesa viraria receita).
+  const used = editing ? state.transactions.some((x) => x.categoryId === editing.id) : false;
   const list = (type) => state.categories.filter((c) => c.type === type).map((c) => `
-    <div class="limit-row"><label>${esc(c.icon)} ${esc(c.name)}</label>
-      <button class="chip" data-del-cat="${esc(c.id)}" aria-label="Remover ${esc(c.name)}">Remover</button></div>`).join('');
+    <div class="limit-row${c.id === editId ? ' editing' : ''}"><label>${esc(c.icon)} ${esc(c.name)}</label>
+      <button type="button" class="chip" data-edit-cat="${esc(c.id)}" aria-label="Editar ${esc(c.name)}">Editar</button>
+      <button type="button" class="chip" data-del-cat="${esc(c.id)}" aria-label="Remover ${esc(c.name)}">Remover</button></div>`).join('');
+  let ctype = editing?.type || 'expense';
+  const typeBtn = (v, label) => `<button type="button" data-ctype="${v}" class="${ctype === v ? `on ${v}-on` : ''}" ${used && v !== ctype ? 'disabled' : ''}>${label}</button>`;
   openSheet('Categorias', `<div id="cat-sheet">
     <h3 class="small muted">Despesas</h3>${list('expense')}
     <h3 class="small muted" style="margin-top:18px">Receitas</h3>${list('income')}
     <form id="cat-form" style="margin-top:20px">
-      <h3 class="small">Nova categoria</h3>
-      <div class="field"><div class="segmented" id="cat-type">
-        <button type="button" data-ctype="expense" class="on expense-on">Despesa</button>
-        <button type="button" data-ctype="income">Receita</button></div></div>
+      <h3 class="small">${editing ? `Editar categoria: ${esc(editing.icon)} ${esc(editing.name)}` : 'Nova categoria'}</h3>
+      <div class="field"><div class="segmented" id="cat-type">${typeBtn('expense', 'Despesa')}${typeBtn('income', 'Receita')}</div>
+        ${used ? '<p class="muted small">Esta categoria já tem lançamentos, por isso o tipo não muda.</p>' : ''}</div>
       <div class="field" style="display:flex;gap:8px">
-        <input id="c-icon" type="text" maxlength="4" placeholder="🙂" style="width:64px;text-align:center" aria-label="Emoji">
-        <input id="c-name" type="text" maxlength="30" placeholder="Nome da categoria" aria-label="Nome"></div>
-      ${emojiPicker('c-icon', EMOJIS.category)}
-      <button class="btn" type="submit">Adicionar</button>
+        <input id="c-icon" type="text" maxlength="4" placeholder="🙂" style="width:64px;text-align:center" aria-label="Emoji" value="${esc(editing?.icon || '')}">
+        <input id="c-name" type="text" maxlength="30" placeholder="Nome da categoria" aria-label="Nome" value="${esc(editing?.name || '')}"></div>
+      ${emojiPicker('c-icon', EMOJIS.category, editing?.icon || '')}
+      <div class="errors" id="c-errors"></div>
+      <button class="btn" type="submit">${editing ? 'Salvar alterações' : 'Adicionar'}</button>
+      ${editing ? '<button class="btn secondary" type="button" id="c-cancel">Cancelar edição</button>' : ''}
       <button class="btn secondary" type="button" data-close>Fechar</button>
     </form></div>`);
+  if (editing) {
+    // Leva o formulário para a vista e já põe o cursor no nome.
+    $('#cat-form').scrollIntoView({ block: 'start' });
+    focusSoon('#c-name');
+  }
 
-  let ctype = 'expense';
   // O listener fica no #cat-sheet, que é recriado a cada abertura (não acumula).
   $('#cat-sheet').addEventListener('click', async (e) => {
     const t = e.target.closest('[data-ctype]');
     if (t) {
+      if (t.disabled) return;
       ctype = t.dataset.ctype;
       document.querySelectorAll('[data-ctype]').forEach((b) => {
         b.className = b.dataset.ctype === ctype ? `on ${ctype}-on` : '';
       });
       return;
     }
+    const edit = e.target.closest('[data-edit-cat]');
+    if (edit) return openCategories(edit.dataset.editCat);
+    if (e.target.id === 'c-cancel') return openCategories();
     const del = e.target.closest('[data-del-cat]');
     if (del) {
       const id = del.dataset.delCat;
-      const used = state.transactions.some((x) => x.categoryId === id);
-      if (used && !confirm('Há lançamentos nesta categoria. Eles continuarão salvos, mas aparecerão como "Sem categoria". Remover mesmo assim?')) return;
+      const inUse = state.transactions.some((x) => x.categoryId === id);
+      if (inUse && !confirm('Há lançamentos nesta categoria. Eles continuarão salvos, mas aparecerão como "Sem categoria". Remover mesmo assim?')) return;
       await db.remove('categories', id);
       state.categories = state.categories.filter((c) => c.id !== id);
-      openCategories(); render();
+      openCategories(id === editId ? null : editId); render();
     }
   });
 
@@ -920,10 +937,21 @@ export function openCategories() {
     e.preventDefault();
     const name = $('#c-name').value.trim();
     if (!name) { $('#c-name').focus(); return; }
+    // Nome repetido no mesmo tipo confunde a escolha no lançamento.
+    const twin = state.categories.find((c) => c.type === ctype && c.id !== editing?.id
+      && core.normalizeText(c.name) === core.normalizeText(name));
+    if (twin) { $('#c-errors').textContent = `Já existe a categoria "${twin.name}" em ${ctype === 'income' ? 'receitas' : 'despesas'}.`; return; }
+    const icon = $('#c-icon').value.trim() || editing?.icon || '🏷️';
+    if (editing) {
+      const cat = { ...editing, name, icon, type: used ? editing.type : ctype };
+      await db.put('categories', cat);
+      state.categories = state.categories.map((c) => (c.id === cat.id ? cat : c));
+      openCategories(); render(); toast('Categoria atualizada');
+      return;
+    }
     const palette = ['#5b6cf0', '#e8833a', '#3a9be8', '#e0506b', '#a35be0', '#c9a227', '#2e9d6a', '#4f8f3a'];
     const cat = {
-      id: `cat-${core.uid()}`, name, type: ctype,
-      icon: $('#c-icon').value.trim() || '🏷️',
+      id: `cat-${core.uid()}`, name, type: ctype, icon,
       color: palette[state.categories.length % palette.length],
     };
     await db.put('categories', cat);
