@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=57';
-import { donut, bars, line } from './charts.js?v=57';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=57';
-import { syncReminderQueue } from './files.js?v=57';
-import { goalMini, viewGoals } from './goals-ui.js?v=57';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=57';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=57';
-import { txRow } from './rows.js?v=57';
+import * as core from './core.js?v=58';
+import { donut, bars, line } from './charts.js?v=58';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=58';
+import { syncReminderQueue } from './files.js?v=58';
+import { goalMini, viewGoals } from './goals-ui.js?v=58';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=58';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=58';
+import { txRow } from './rows.js?v=58';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -266,17 +266,38 @@ export function listResultsHtml() {
   const groups = core.groupByDay(shown);
   // "Saldo no fim do dia" só faz sentido vendo o mês inteiro, sem filtros.
   const showDayBalance = !searching;
-  return `
-    ${searching ? `<p class="muted small result-info">${txs.length} lançamento(s)${state.query.trim() ? ' em todos os meses' : ''} ·
-      <span class="income">+${core.formatMoney(sum.income)}</span> · <span class="expense">−${core.formatMoney(sum.expense)}</span>${shown.length < txs.length ? ` · mostrando os ${shown.length} mais recentes` : ''}</p>` : ''}
-    ${groups.length ? groups.map((g) => `
+  const dayHtml = (g) => `
       <div class="day">
         <div class="day-head"><span>${core.formatDate(g.date)}</span>
           <span class="${g.total >= 0 ? 'income' : 'expense'}">${g.total ? core.formatMoney(g.total) : ''}</span></div>
         <div class="tx-list">${g.items.map(txRow).join('')}</div>
         ${showDayBalance ? `<div class="day-balance">Saldo no fim do dia <strong>${core.formatMoney(core.balanceAtEndOfDay(state.accounts, state.transactions, g.date))}</strong></div>` : ''}
-      </div>`).join('')
-      : emptyState('📭', searching ? 'Nada encontrado.' : 'Nenhum lançamento neste mês.')}
+      </div>`;
+  // Tipo "Cartões": um bloco por cartão (na ordem cadastrada), dias dentro.
+  let body;
+  if (state.filter === 'card' && shown.length) {
+    const byCard = new Map(state.cards.map((c) => [c.id, []]));
+    for (const t of shown) {
+      if (!byCard.has(t.cardId)) byCard.set(t.cardId, []);
+      byCard.get(t.cardId).push(t);
+    }
+    body = [...byCard].filter(([, items]) => items.length).map(([id, items]) => {
+      const card = cardById(id);
+      const s = core.summarize(items);
+      return `
+      <section class="card-group" style="--card-color:${esc(card.color || 'var(--primary)')}">
+        <div class="card-group-head"><strong>${esc(card.icon || '💳')} ${esc(card.name)}</strong>
+          <span><small class="muted">${items.length} lanç. · </small><span class="expense">−${core.formatMoney(s.expense)}</span></span></div>
+        ${core.groupByDay(items).map(dayHtml).join('')}
+      </section>`;
+    }).join('');
+  } else {
+    body = groups.length ? groups.map(dayHtml).join('') : emptyState('📭', searching ? 'Nada encontrado.' : 'Nenhum lançamento neste mês.');
+  }
+  return `
+    ${searching ? `<p class="muted small result-info">${txs.length} lançamento(s)${state.query.trim() ? ' em todos os meses' : ''} ·
+      <span class="income">+${core.formatMoney(sum.income)}</span> · <span class="expense">−${core.formatMoney(sum.expense)}</span>${shown.length < txs.length ? ` · mostrando os ${shown.length} mais recentes` : ''}</p>` : ''}
+    ${body}
     ${shown.length < txs.length ? `<button class="btn secondary" type="button" data-action="list-more">Mostrar mais (faltam ${txs.length - shown.length})</button>` : ''}`;
 }
 

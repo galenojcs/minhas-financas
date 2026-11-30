@@ -7,7 +7,7 @@
 import {
   byMonth, summarize, monthKey, shiftMonth, todayISO, isCardPurchase, lateEstimate, isLate, spentValue, nextBusinessDay,
   goalProgress, debtStatus, cardBosses, cardInvoices, planExpenses, planTotals, addMonthsISO,
-} from './core.js?v=57';
+} from './core.js?v=58';
 
 const phaseOf = (ratio) => (ratio <= 0 ? 'dead' : ratio > 0.66 ? 'full' : ratio > 0.33 ? 'hurt' : 'weak');
 
