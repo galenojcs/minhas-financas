@@ -1,10 +1,10 @@
 // Sincronização com o Google Drive (telas e controle).
-import * as db from './db.js?v=42';
-import * as core from './core.js?v=42';
-import * as sync from './sync.js?v=42';
-import { GOOGLE_CLIENT_ID } from './config.js?v=42';
-import { load } from './data.js?v=42';
-import { $, closeSheet, esc, formatDateTime, openSheet, render, state, toast } from './ui.js?v=42';
+import * as db from './db.js?v=43';
+import * as core from './core.js?v=43';
+import * as sync from './sync.js?v=43';
+import { GOOGLE_CLIENT_ID } from './config.js?v=43';
+import { load } from './data.js?v=43';
+import { $, closeSheet, esc, formatDateTime, openSheet, render, state, toast } from './ui.js?v=43';
 
 export const TOKEN_KEY = 'financas-google-token';
 export let syncRunning = false;
@@ -143,7 +143,23 @@ export function scheduleSync(delay = 3000) {
   syncTimer = setTimeout(() => runSync(), delay);
 }
 
+// Com o app aberto, confere o Drive a cada 5 minutos para trazer o que foi
+// alterado no outro aparelho (as alterações deste já sobem logo depois de
+// salvas). Só com a tela visível e internet; não abre a janela do Google:
+// se o acesso venceu, aparece o aviso de sempre na tela inicial.
+export const AUTO_SYNC_MS = 5 * 60 * 1000;
+let lastAutoSync = Date.now();
+
+export function autoSyncTick(now = Date.now()) {
+  if (!state.sync.enabled || document.visibilityState !== 'visible' || !navigator.onLine) return false;
+  if (now - Math.max(lastAutoSync, state.sync.lastAt || 0) < AUTO_SYNC_MS) return false;
+  lastAutoSync = now;
+  runSync();
+  return true;
+}
+
 export function setupSync() {
+  setInterval(autoSyncTick, 30 * 1000);
   db.onChange(() => { changeCount += 1; scheduleSync(); });
   window.addEventListener('online', () => scheduleSync(500));
   document.addEventListener('visibilitychange', () => {
@@ -223,7 +239,7 @@ export function openSyncSheet() {
       <div><small>Última sincronização</small><strong>${formatDateTime(s.lastAt)}</strong></div>
     </div>
     <p class="small muted" id="sync-info">${syncSubtitle()}</p>
-    <p class="small muted">O app sincroniza sozinho ao abrir e depois de cada alteração. Por segurança, o acesso do Google vale cerca de 1 hora: depois disso, aparece um aviso na tela inicial pedindo um toque para sincronizar.</p>
+    <p class="small muted">O app sincroniza sozinho ao abrir, logo depois de cada alteração e, com o app aberto, a cada 5 minutos (para trazer o que mudou no outro aparelho). Por segurança, o acesso do Google vale cerca de 1 hora: depois disso, aparece um aviso na tela inicial pedindo um toque para sincronizar.</p>
     <button class="btn" type="button" id="sync-now">Sincronizar agora</button>
     <button class="btn secondary" type="button" id="sync-off">Desligar neste aparelho</button>
     <button class="btn danger" type="button" id="sync-delete">Apagar a cópia do Google Drive</button>
