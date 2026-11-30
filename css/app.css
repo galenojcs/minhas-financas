@@ -79,7 +79,8 @@ button { cursor: pointer; }
 .topbar {
   position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; justify-content: space-between;
-  padding: calc(10px + var(--safe-top)) 12px 10px;
+  /* No computador, as setas ficam alinhadas com o conteúdo (640px), não nas pontas da tela. */
+  padding: calc(10px + var(--safe-top)) max(12px, calc((100% - 640px) / 2)) 10px;
   background: var(--bg);
 }
 .topbar h1 { font-size: 1.05rem; font-weight: 650; margin: 0; }
