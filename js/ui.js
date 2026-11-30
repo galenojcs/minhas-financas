@@ -1,6 +1,6 @@
 // Estado do app e peças de interface usadas por todas as telas
 // (painel inferior, aviso rápido, formatação).
-import * as core from './core.js?v=49';
+import * as core from './core.js?v=51';
 
 export const $ = (sel) => document.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,6 +15,7 @@ export const state = {
   listMode: 'list',
   calDay: null,
   reportTab: 'categories',
+  homeCardTab: 'open', // Início → Cartões: 'open' (faturas abertas) ou 'closed'
   reportType: 'expense',
   reportPeriod: 6,
   transactions: [],

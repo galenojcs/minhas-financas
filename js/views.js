@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=49';
-import { donut, bars, line } from './charts.js?v=49';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=49';
-import { syncReminderQueue } from './files.js?v=49';
-import { goalMini, viewGoals } from './goals-ui.js?v=49';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=49';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=49';
-import { txRow } from './rows.js?v=49';
+import * as core from './core.js?v=51';
+import { donut, bars, line } from './charts.js?v=51';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=51';
+import { syncReminderQueue } from './files.js?v=51';
+import { goalMini, viewGoals } from './goals-ui.js?v=51';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=51';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=51';
+import { txRow } from './rows.js?v=51';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -58,6 +58,46 @@ export function cardTile(card) {
     <div class="bottom small muted"><span>Usado ${core.formatMoney(usage.used)} de ${core.formatMoney(usage.limit)}</span>
       <span>Disponível ${core.formatMoney(usage.available)}</span></div>` : ''}
   </button>`;
+}
+
+// Bloco "Cartões de crédito" do Início, com duas abas:
+//   abertas: a fatura atual de cada cartão (ainda recebendo compras)
+//   fechadas: a última fatura que já fechou (a pagar, paga ou vencida)
+const INV_BADGE = { closed: 'warn', overdue: 'expense', paid: 'income', scheduled: 'warn', financed: '', empty: '', open: '' };
+function homeCardsSection(today) {
+  const closedTab = state.homeCardTab === 'closed';
+  let total = 0;
+  const rows = state.cards.map((card) => {
+    const openKey = core.invoiceKeyFor(card, today);
+    const key = closedTab ? core.shiftMonth(openKey, -1) : openKey;
+    const inv = core.invoiceInfo(card, state.transactions, key, today);
+    const covered = inv.paid + inv.credit;
+    const amount = covered ? inv.remaining : inv.total;
+    total += amount;
+    const usage = core.cardUsage(card, state.transactions);
+    const pct = Math.min(100, Math.round(usage.ratio * 100));
+    const level = usage.ratio >= 1 ? 'over' : usage.ratio >= 0.8 ? 'warn' : 'ok';
+    const when = closedTab
+      ? `Fatura de ${esc(core.monthLabel(key).toLowerCase())} · vence ${core.formatDate(inv.due)}`
+      : `Fecha em ${core.formatDate(inv.closing)} · vence ${core.formatDate(inv.due).slice(0, 5)}`;
+    const paidOff = covered && !inv.remaining && inv.total;
+    return `<button type="button" class="ccard-row" data-card="${esc(card.id)}" data-invoice="${esc(key)}">
+      <span class="ico" style="background:${card.color || '#5b6cf0'}22">${esc(card.icon)}</span>
+      <span class="ccard-info"><strong>${esc(card.name)}</strong><small>${when}</small>
+        ${closedTab && inv.total ? `<span class="badge ${INV_BADGE[inv.status] || ''}">${core.INVOICE_STATUS[inv.status]}</span>` : ''}
+        ${covered && inv.total ? `<small>Fatura ${core.formatMoney(inv.total)} · pago ${core.formatMoney(inv.paid + inv.credit)}</small>` : ''}</span>
+      <span class="ccard-amt ${paidOff ? 'income' : 'expense'}">${core.formatMoney(paidOff ? inv.total : amount)}</span>
+      ${!closedTab && usage.limit ? `<span class="ccard-limit"><span class="bar ${level}"><span style="width:${pct}%"></span></span>
+        <span class="bottom"><span>${pct}% do limite</span><span>Disponível ${core.formatMoney(usage.available)}</span></span></span>` : ''}
+    </button>`;
+  }).join('');
+  const tab = (v, label) => `<button type="button" data-card-tab="${v}" class="${(state.homeCardTab || 'open') === v ? 'on transfer-on' : ''}" aria-pressed="${(state.homeCardTab || 'open') === v}">${label}</button>`;
+  return `<section class="card ccards"><div class="card-head"><h3>💳 Cartões de crédito</h3>
+      <button class="chip" data-go="accounts">Ver mais</button></div>
+    <div class="segmented ccard-tabs">${tab('open', 'Faturas abertas')}${tab('closed', 'Faturas fechadas')}</div>
+    ${rows}
+    <div class="cards-total"><span>${closedTab ? 'Total a pagar' : 'Total'}</span><strong>${core.formatMoney(total)}</strong></div>
+  </section>`;
 }
 
 export function viewHome() {
@@ -147,8 +187,7 @@ export function viewHome() {
       ${billTx.length ? `<div class="tx-list flat">${billTx.map((b) => txRow(b.tx)).join('')}</div>` : ''}
       ${bills.length - billInv.length > billTx.length ? `<p class="muted small" style="margin:8px 0 0">e mais ${bills.length - billInv.length - billTx.length} no calendário.</p>` : ''}</section>` : '')}
 
-    ${block(7, state.cards.length ? `<h3 class="section-title">Cartões de crédito · faturas atuais</h3>${state.cards.map(cardTile).join('')}
-      ${state.cards.length > 1 ? `<div class="cards-total"><span>Total das faturas atuais</span><strong>${core.formatMoney(cardsDue)}</strong></div>` : ''}` : '')}
+    ${block(7, state.cards.length ? homeCardsSection(today) : '')}
 
     ${block(5, status.length ? `<section class="card"><h3>⚠️ Atenção ao orçamento</h3>
       ${status.slice(0, 3).map(budgetRow).join('')}</section>` : '')}

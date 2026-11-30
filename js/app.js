@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=49';
-import * as core from './core.js?v=49';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=49';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=49';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=49';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=49';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=49';
-import { load } from './data.js?v=49';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=49';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=49';
+import * as db from './db.js?v=51';
+import * as core from './core.js?v=51';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=51';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=51';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=51';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=51';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=51';
+import { load } from './data.js?v=51';
+import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=51';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=51';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -97,6 +97,7 @@ const VIEW_CLICKS = [
   ['[data-hero-pick]', async (el) => { await saveProfile({ hero: el.dataset.heroPick }); render(); openHeroSheet(); }],
   ['[data-boss]', (el) => openBossSheet(el.dataset.boss)],
   ['[data-goal]', (el) => openGoalSheet(el.dataset.goal)],
+  ['[data-card-tab]', (el) => { state.homeCardTab = el.dataset.cardTab; render(); }],
   ['[data-list-mode]', (el) => { state.listMode = el.dataset.listMode; render(); }],
   ['[data-cal-day]', (el) => { state.calDay = el.dataset.calDay; render(); }],
   ['[data-tag-go]', (el) => {
