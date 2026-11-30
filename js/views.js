@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=40';
-import { donut, bars, line } from './charts.js?v=40';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=40';
-import { syncReminderQueue } from './files.js?v=40';
-import { goalMini, viewGoals } from './goals-ui.js?v=40';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=40';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=40';
-import { txRow } from './rows.js?v=40';
+import * as core from './core.js?v=41';
+import { donut, bars, line } from './charts.js?v=41';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=41';
+import { syncReminderQueue } from './files.js?v=41';
+import { goalMini, viewGoals } from './goals-ui.js?v=41';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=41';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=41';
+import { txRow } from './rows.js?v=41';
 
 export { render, txRow };
 

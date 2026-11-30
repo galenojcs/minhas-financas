@@ -421,6 +421,23 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .segmented.four button { padding: 9px 2px; font-size: .84rem; }
 .tx-tags { color: var(--primary); overflow-wrap: anywhere; }
 .tag-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tag-menu { margin-top: 8px; }
+.tag-menu summary { cursor: pointer; font-size: .88rem; color: var(--primary); padding: 6px 0; min-height: 32px; }
+.tag-menu .tag-suggest { max-height: 168px; overflow-y: auto; padding: 2px; }
+
+.desc-suggest {
+  margin-top: 6px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  background: var(--surface);
+}
+.desc-suggest button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; min-height: 48px;
+  border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; color: inherit;
+}
+.desc-suggest button:last-child { border-bottom: 0; }
+.desc-suggest button:hover, .desc-suggest button:focus-visible { background: var(--surface-2); }
+.desc-suggest .e { font-size: 1.2rem; }
+.desc-suggest .t { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.desc-suggest small { display: block; font-weight: 400; color: var(--muted); font-size: .8rem; }
 .warn-text { color: var(--warn); }
 button.report-row, button.goal-mini {
   width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line);

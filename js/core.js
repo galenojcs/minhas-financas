@@ -1151,6 +1151,26 @@ export function lastLike(transactions, description, type) {
   return best;
 }
 
+// Lançamentos já feitos cuja descrição contém o que está sendo digitado
+// (sem acento nem maiúsculas). Um por descrição, o mais recente; quem começa
+// com o texto vem antes. Serve para copiar descrição, categoria e tags.
+export function descriptionMatches(transactions, text, type, { limit = 5, excludeId = null } = {}) {
+  const q = normalizeText(text);
+  if (q.length < 2) return [];
+  const best = new Map();
+  for (const t of transactions) {
+    if (t.type !== type || !t.description || t.id === excludeId) continue;
+    const key = normalizeText(t.description);
+    if (!key.includes(q)) continue;
+    const cur = best.get(key);
+    if (!cur || t.date > cur.date || (t.date === cur.date && (t.createdAt || 0) > (cur.createdAt || 0))) best.set(key, t);
+  }
+  return [...best.entries()]
+    .sort(([ka, a], [kb, b]) => (kb.startsWith(q) - ka.startsWith(q)) || b.date.localeCompare(a.date))
+    .slice(0, limit)
+    .map(([, t]) => ({ description: t.description, categoryId: t.categoryId || '', tags: t.tags || [] }));
+}
+
 // Dias inteiros desde um instante (ms) até hoje.
 export function daysSince(ms, today = todayISO()) {
   return ms ? daysBetween(isoFromMs(ms), today) : Infinity;

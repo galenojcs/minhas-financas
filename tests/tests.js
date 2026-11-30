@@ -188,6 +188,22 @@ test('atalhos: os lançamentos mais repetidos dos últimos 90 dias', () => {
   eq(core.lastLike(txs, 'Mercado', 'expense'), null);
 });
 
+test('sugestões pela descrição: uma por descrição, a mais recente', () => {
+  const txs = [
+    tx({ id: 'a', description: 'Padaria', date: '2026-02-01', categoryId: 'cat-velha', tags: ['casa'] }),
+    tx({ id: 'b', description: 'padária ', date: '2026-02-20', categoryId: 'cat-pao', tags: ['casa', 'café'] }),
+    tx({ id: 'c', description: 'Pão na padaria', date: '2026-02-25', categoryId: 'cat-pao' }),
+    tx({ id: 'd', description: 'Uber', date: '2026-02-25', categoryId: 'cat-uber' }),
+    tx({ id: 'e', type: 'income', description: 'Padaria (venda)', categoryId: 'cat-x' }),
+  ];
+  const m = core.descriptionMatches(txs, 'PADA', 'expense');
+  eq(m.map((x) => x.description), ['padária ', 'Pão na padaria'], 'quem começa com o texto vem primeiro');
+  eq(m[0].categoryId, 'cat-pao', 'copia a categoria da última vez');
+  eq(m[0].tags, ['casa', 'café']);
+  eq(core.descriptionMatches(txs, 'p', 'expense'), [], 'pelo menos 2 letras');
+  eq(core.descriptionMatches(txs, 'uber', 'expense', { excludeId: 'd' }), [], 'não sugere o próprio lançamento');
+});
+
 test('dias desde a última sincronização', () => {
   eq(core.daysSince(new Date(2026, 2, 1, 15).getTime(), '2026-03-08'), 7);
   eq(core.daysSince(0, '2026-03-08'), Infinity);

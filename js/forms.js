@@ -1,11 +1,11 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=40';
-import * as core from './core.js?v=40';
+import * as db from './db.js?v=41';
+import * as core from './core.js?v=41';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=40';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=40';
-import { txRow } from './rows.js?v=40';
+import { afterHit, openDebtForm } from './arena.js?v=41';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=41';
+import { txRow } from './rows.js?v=41';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
@@ -22,14 +22,17 @@ function transactionFormHtml(form, existing, tagSuggest) {
           value="${form.amount ? centsToInput(form.amount) : ''}"></div>
       ${existing ? '' : '<div class="quick-picks" id="f-quick" aria-label="Lançamentos frequentes"></div>'}
       <div class="field"><label for="f-desc">Descrição</label>
-        <input id="f-desc" type="text" maxlength="80" placeholder="Ex.: Aluguel, padaria, salário" value="${esc(form.description)}"></div>
+        <input id="f-desc" type="text" maxlength="80" placeholder="Ex.: Aluguel, padaria, salário" value="${esc(form.description)}"
+          autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="f-desc-list" aria-expanded="false">
+        <div class="desc-suggest" id="f-desc-list" role="listbox" aria-label="Lançamentos parecidos" hidden></div></div>
       <div class="field" id="f-cat-field"><label>Categoria</label><div class="cat-grid" id="cat-grid"></div>
         <div class="debt-hint" id="f-debt-hint" hidden>⚔️ É uma dívida parcelada (empréstimo, consignado, acordo)?
           <button type="button" class="chip" id="f-to-arena">Cadastrar na Arena</button>
           <small>Na Arena ela vira um chefão: as parcelas são criadas sozinhas e cada pagamento tira vida dele. Aqui você registra só este pagamento.</small></div></div>
       <div class="field"><label for="f-tags">Tags <span class="muted small">(opcional, separe por vírgula)</span></label>
         <input id="f-tags" type="text" maxlength="120" placeholder="Ex.: viagem, trabalho" autocomplete="off" value="${esc((form.tags || []).join(', '))}">
-        ${tagSuggest.length ? `<div class="tag-suggest">${tagSuggest.map((x) => `<button type="button" class="chip" data-add-tag="${esc(x.tag)}">#${esc(x.tag)}</button>`).join('')}</div>` : ''}</div>
+        ${tagSuggest.length ? `<details class="tag-menu"><summary>Escolher entre as tags usadas (${tagSuggest.length})</summary>
+          <div class="tag-suggest">${tagSuggest.map((x) => `<button type="button" class="chip" data-add-tag="${esc(x.tag)}" aria-pressed="false">#${esc(x.tag)}</button>`).join('')}</div></details>` : ''}</div>
       <div class="row2">
         <div class="field"><label for="f-account" id="f-account-label">Conta</label>
           <select id="f-account"></select></div>
@@ -132,7 +135,7 @@ export function openTransactionForm(existing, preset = {}) {
     .map((c) => `<button type="button" data-cat="${esc(c.id)}" class="${form.categoryId === c.id ? 'on' : ''}">
       <span class="e">${esc(c.icon)}</span>${esc(c.name)}</button>`).join('');
 
-  const tagSuggest = core.allTags(state.transactions).slice(0, 8);
+  const tagSuggest = core.allTags(state.transactions);
   openSheet(existing ? 'Editar lançamento' : 'Novo lançamento', transactionFormHtml(form, existing, tagSuggest));
 
   const formEl = $('#tx-form');
@@ -234,10 +237,64 @@ export function openTransactionForm(existing, preset = {}) {
     }
   }
 
+  // Tags do menu ficam marcadas quando já estão no campo.
+  function refreshTagChips() {
+    const chosen = new Set(core.parseTags($('#f-tags').value).map(core.normalizeText));
+    formEl.querySelectorAll('[data-add-tag]').forEach((b) => {
+      const on = chosen.has(core.normalizeText(b.dataset.addTag));
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  // Ao digitar a descrição: lançamentos parecidos; um toque copia
+  // descrição, categoria e tags.
+  let matches = [];
+  function refreshDescSuggest() {
+    const list = $('#f-desc-list');
+    const input = $('#f-desc');
+    matches = form.type === 'transfer' ? [] : core.descriptionMatches(state.transactions, input.value, form.type, { excludeId: existing?.id })
+      .filter((m) => core.normalizeText(m.description) !== core.normalizeText(input.value) || m.categoryId !== form.categoryId);
+    list.hidden = !matches.length;
+    input.setAttribute('aria-expanded', String(!!matches.length));
+    list.innerHTML = matches.map((m, i) => {
+      const cat = state.categories.find((c) => c.id === m.categoryId);
+      const meta = [cat ? esc(cat.name) : 'Sem categoria', ...m.tags.map((t) => `#${esc(t)}`)].join(' · ');
+      return `<button type="button" role="option" data-desc-pick="${i}"><span class="e">${esc(cat?.icon || '📝')}</span>
+        <span class="t">${esc(m.description)}<small>${meta}</small></span><span class="muted small">Usar</span></button>`;
+    }).join('');
+  }
+  function closeDescSuggest() {
+    matches = [];
+    $('#f-desc-list').hidden = true;
+    $('#f-desc').setAttribute('aria-expanded', 'false');
+  }
+  function pickDescription(m) {
+    $('#f-desc').value = m.description;
+    if (m.categoryId && state.categories.some((c) => c.id === m.categoryId && c.type === form.type)) {
+      form.categoryId = m.categoryId;
+      $('#cat-grid').querySelectorAll('[data-cat]').forEach((b) => b.classList.toggle('on', b.dataset.cat === form.categoryId));
+      refreshDebtHint();
+    }
+    if (m.tags.length) {
+      const input = $('#f-tags');
+      input.value = core.parseTags(`${input.value},${m.tags.join(',')}`).join(', ');
+      refreshTagChips();
+    }
+    closeDescSuggest();
+  }
+  // Tocar na lista não tira o foco do campo (senão ela some antes do clique).
+  $('#f-desc-list').addEventListener('pointerdown', (e) => e.preventDefault());
+  $('#f-desc').addEventListener('blur', closeDescSuggest);
+  $('#f-desc').addEventListener('keydown', (e) => { if (e.key === 'Escape' && matches.length) { e.stopPropagation(); closeDescSuggest(); } });
+
   refreshType();
+  refreshTagChips();
   if (!existing) focusSoon('#f-amount');
 
   formEl.addEventListener('input', (e) => {
+    if (e.target.id === 'f-desc') refreshDescSuggest();
+    if (e.target.id === 'f-tags') refreshTagChips();
     if (['f-amount', 'f-count', 'f-repeat'].includes(e.target.id)) refreshRepeat();
     if (e.target.id === 'f-paid') paidTouched = true;
     if (e.target.id === 'f-date' && !paidTouched) $('#f-paid').checked = e.target.value <= core.todayISO();
@@ -261,6 +318,7 @@ export function openTransactionForm(existing, preset = {}) {
       form.type = typeBtn.dataset.type;
       const cat = state.categories.find((c) => c.id === form.categoryId);
       if (cat && cat.type !== form.type) form.categoryId = '';
+      closeDescSuggest();
       refreshType();
       return;
     }
@@ -276,10 +334,18 @@ export function openTransactionForm(existing, preset = {}) {
       amount.select();
       return;
     }
+    const pick = e.target.closest('[data-desc-pick]');
+    if (pick) return pickDescription(matches[Number(pick.dataset.descPick)]);
     const tagBtn = e.target.closest('[data-add-tag]');
     if (tagBtn) {
+      // Toque marca ou desmarca a tag.
       const input = $('#f-tags');
-      input.value = core.parseTags(`${input.value},${tagBtn.dataset.addTag}`).join(', ');
+      const tag = core.normalizeText(tagBtn.dataset.addTag);
+      const current = core.parseTags(input.value);
+      input.value = (current.some((x) => core.normalizeText(x) === tag)
+        ? current.filter((x) => core.normalizeText(x) !== tag)
+        : [...current, tagBtn.dataset.addTag]).join(', ');
+      refreshTagChips();
       return;
     }
     if (e.target.id === 'f-to-arena') {
