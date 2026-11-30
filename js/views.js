@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=38';
-import { donut, bars, line } from './charts.js?v=38';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=38';
-import { syncReminderQueue } from './files.js?v=38';
-import { goalMini, viewGoals } from './goals-ui.js?v=38';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=38';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=38';
-import { txRow } from './rows.js?v=38';
+import * as core from './core.js?v=39';
+import { donut, bars, line } from './charts.js?v=39';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=39';
+import { syncReminderQueue } from './files.js?v=39';
+import { goalMini, viewGoals } from './goals-ui.js?v=39';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=39';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=39';
+import { txRow } from './rows.js?v=39';
 
 export { render, txRow };
 
@@ -40,13 +40,16 @@ export function cardTile(card) {
   const usage = core.cardUsage(card, state.transactions);
   const pct = Math.min(100, Math.round(usage.ratio * 100));
   const level = usage.ratio >= 1 ? 'over' : usage.ratio >= 0.8 ? 'warn' : 'ok';
+  // Com pagamento adiantado (ou crédito), o valor em destaque é o que falta.
+  const covered = inv.paid + inv.credit;
   return `<button class="card credit" data-card="${esc(card.id)}">
     <div class="credit-head">
       <span class="ico" style="background:${card.color}22">${esc(card.icon)}</span>
       <span class="info"><strong>${esc(card.name)}</strong>
         <span>Fecha ${core.formatDate(inv.closing).slice(0, 5)} · vence ${core.formatDate(inv.due).slice(0, 5)}</span></span>
-      <span class="amt expense">${core.formatMoney(inv.total)}</span>
+      <span class="amt ${covered && !inv.remaining ? 'income' : 'expense'}">${core.formatMoney(covered ? inv.remaining : inv.total)}</span>
     </div>
+    ${covered ? `<div class="small muted" style="margin-top:4px">Fatura ${core.formatMoney(inv.total)} · ${inv.paid ? `pago ${core.formatMoney(inv.paid)}` : ''}${inv.paid && inv.credit ? ' · ' : ''}${inv.credit ? `crédito ${core.formatMoney(inv.credit)}` : ''}${inv.remaining ? ` · falta ${core.formatMoney(inv.remaining)}` : ' · quitada'}</div>` : ''}
     ${usage.limit ? `<div class="bar ${level}"><span style="width:${pct}%"></span></div>
     <div class="bottom small muted"><span>Usado ${core.formatMoney(usage.used)} de ${core.formatMoney(usage.limit)}</span>
       <span>Disponível ${core.formatMoney(usage.available)}</span></div>` : ''}
