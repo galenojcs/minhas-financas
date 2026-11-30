@@ -1,13 +1,16 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=41';
-import { donut, bars, line } from './charts.js?v=41';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=41';
-import { syncReminderQueue } from './files.js?v=41';
-import { goalMini, viewGoals } from './goals-ui.js?v=41';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=41';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=41';
-import { txRow } from './rows.js?v=41';
+import * as core from './core.js?v=42';
+import { donut, bars, line } from './charts.js?v=42';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=42';
+import { syncReminderQueue } from './files.js?v=42';
+import { goalMini, viewGoals } from './goals-ui.js?v=42';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=42';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=42';
+import { txRow } from './rows.js?v=42';
+
+// Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
+const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 
 export { render, txRow };
 
@@ -549,6 +552,9 @@ export function viewSettings() {
         : state.persisted === false
           ? '⚠️ Este navegador pode apagar os dados se faltar espaço ou se o app ficar muito tempo sem uso. Instale o app na tela inicial e mantenha a sincronização ligada.'
           : '⚠️ Não foi possível confirmar se o navegador guarda os dados para sempre. Mantenha a sincronização ligada.'}</p>
+    </section>
+    <section class="card">
+      ${item('check-update', '🔄', 'Procurar atualização', `Versão instalada: v${APP_VERSION}`)}
     </section>
     <section class="card">
       ${item('reset', '🗑️', 'Apagar todos os dados', 'Não dá para desfazer')}

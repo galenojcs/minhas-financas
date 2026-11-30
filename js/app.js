@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=41';
-import * as core from './core.js?v=41';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=41';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=41';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=41';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=41';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=41';
-import { load } from './data.js?v=41';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=41';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=41';
+import * as db from './db.js?v=42';
+import * as core from './core.js?v=42';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=42';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=42';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=42';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=42';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=42';
+import { load } from './data.js?v=42';
+import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=42';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=42';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -52,6 +52,7 @@ const ACTIONS = {
   'new-transfer': () => openTransactionForm(null, { type: 'transfer' }),
   'new-card': () => openCardForm(),
   'list-filters': () => openListFilters(),
+  'check-update': () => checkForUpdate(),
   'list-more': () => { showMoreResults(); $('#list-results').innerHTML = listResultsHtml(); },
   reports: () => goTo('reports'),
   goals: () => goTo('goals'),
@@ -203,8 +204,27 @@ export async function start() {
 // tela aberta continua com o código antigo. O app avisa e recarrega quando a
 // pessoa tocar (nunca sozinho, para não perder um formulário aberto). No
 // iPhone o app fica dias aberto em segundo plano: ao voltar para ele, confere
-// se há versão nova (no máximo uma vez a cada 30 minutos).
-const UPDATE_CHECK_MS = 30 * 60 * 1000;
+// se há versão nova (no máximo uma vez por minuto: a conferência só baixa o
+// sw.js, que é pequeno). Com 30 minutos, o celular demorava a atualizar.
+const UPDATE_CHECK_MS = 60 * 1000;
+let swReg = null;
+
+// "Procurar atualização" em Ajustes: confere agora e, se houver versão nova,
+// recarrega quando ela estiver pronta.
+async function checkForUpdate() {
+  if (!swReg) return toast('Atualização automática indisponível neste navegador');
+  toast('Procurando atualização…');
+  try {
+    await swReg.update();
+  } catch {
+    return toast('Sem conexão: tente de novo com internet');
+  }
+  const pending = swReg.installing || swReg.waiting;
+  if (!pending) return toast('Você já está na versão mais nova');
+  toast('Baixando a versão nova…');
+  // O service worker novo assume sozinho (skipWaiting) e dispara o aviso.
+  pending.addEventListener('statechange', () => { if (pending.state === 'activated') showUpdateBanner(); });
+}
 
 export function showUpdateBanner() {
   if ($('#update-banner')) return;
@@ -221,6 +241,7 @@ export function showUpdateBanner() {
 }
 
 function watchForUpdates(reg, hadController) {
+  swReg = reg;
   // Na primeira instalação não há versão antiga: nada a avisar.
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) showUpdateBanner(); });
   let lastCheck = Date.now();
