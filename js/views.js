@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=43';
-import { donut, bars, line } from './charts.js?v=43';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=43';
-import { syncReminderQueue } from './files.js?v=43';
-import { goalMini, viewGoals } from './goals-ui.js?v=43';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=43';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=43';
-import { txRow } from './rows.js?v=43';
+import * as core from './core.js?v=46';
+import { donut, bars, line } from './charts.js?v=46';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=46';
+import { syncReminderQueue } from './files.js?v=46';
+import { goalMini, viewGoals } from './goals-ui.js?v=46';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=46';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=46';
+import { txRow } from './rows.js?v=46';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -217,24 +217,35 @@ export function listResultsHtml() {
     ${shown.length < txs.length ? `<button class="btn secondary" type="button" data-action="list-more">Mostrar mais (faltam ${txs.length - shown.length})</button>` : ''}`;
 }
 
+// Tipos da lista suspensa "Tipo" (Cartões só aparece com cartão cadastrado).
+const LIST_TYPES = [['all', 'Todos'], ['expense', 'Despesas'], ['income', 'Receitas'], ['pending', 'Pendentes'], ['transfer', 'Transferências'], ['card', 'Cartões']];
+
 export function viewList() {
-  const mode = (v, label) => `<button type="button" data-list-mode="${v}" class="${state.listMode === v ? 'on transfer-on' : ''}">${label}</button>`;
-  const toggle = `<div class="segmented" style="margin-bottom:12px">${mode('list', 'Lista')}${mode('calendar', 'Calendário')}</div>`;
-  if (state.listMode === 'calendar') return toggle + viewCalendar();
-  const chip = (v, label) => `<button class="chip ${state.filter === v ? 'active' : ''}" data-filter="${v}">${label}</button>`;
+  // Lista e calendário: um botão de ícone troca entre os dois (antes era uma
+  // barra inteira). Tipo e cartão são listas suspensas: o topo ocupa 2 linhas.
+  if (state.listMode === 'calendar') {
+    return `<div class="search-row list-head"><h2 class="list-title">📅 Calendário de contas</h2>
+      <button type="button" class="icon-btn mode-btn" data-list-mode="list" aria-label="Ver em lista" title="Ver em lista">📋</button></div>
+      ${viewCalendar()}`;
+  }
   const n = activeFilterCount();
-  // Com mais de um cartão, o filtro "Cartões" abre a escolha de qual.
-  const sel = selectedCard();
-  const cardChip = (id, label) => `<button class="chip ${sel === id ? 'active' : ''}" data-filter-card="${esc(id)}">${label}</button>`;
-  const cardRow = state.filter === 'card' && state.cards.length > 1
-    ? `<div class="filters" role="group" aria-label="Escolher cartão">${cardChip('', 'Todos os cartões')}${state.cards.map((c) => cardChip(c.id, `${esc(c.icon)} ${esc(c.name)}`)).join('')}</div>` : '';
-  return `${toggle}
+  const opt = (v, label, sel) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${label}</option>`;
+  const types = LIST_TYPES.filter(([v]) => v !== 'card' || state.cards.length);
+  const filter = types.some(([v]) => v === state.filter) ? state.filter : 'all';
+  // Com mais de um cartão, "Cartões" mostra a lista de qual cartão ao lado.
+  const cardSelect = filter === 'card' && state.cards.length > 1
+    ? `<label class="pick"><span>Cartão</span><select id="list-card" aria-label="Cartão">${opt('', 'Todos', selectedCard())}
+        ${state.cards.map((c) => opt(c.id, esc(c.name), selectedCard())).join('')}</select></label>` : '';
+  return `
     <div class="search-row">
       <input type="search" id="list-search" placeholder="Buscar em todos os meses…" value="${esc(state.query)}" aria-label="Buscar lançamentos" autocomplete="off">
-      <button class="chip ${n ? 'active' : ''}" data-action="list-filters">Filtros${n ? ` (${n})` : ''}</button>
+      <button type="button" class="icon-btn mode-btn" data-list-mode="calendar" aria-label="Ver calendário" title="Ver calendário">📅</button>
     </div>
-    <div class="filters">${chip('all', 'Todos')}${chip('expense', 'Despesas')}${chip('income', 'Receitas')}${chip('pending', 'Pendentes')}${chip('transfer', 'Transferências')}${state.cards.length ? chip('card', 'Cartões') : ''}</div>
-    ${cardRow}
+    <div class="list-picks${cardSelect ? ' two' : ''}">
+      <label class="pick"><span>Tipo</span><select id="list-type" aria-label="Tipo">${types.map(([v, label]) => opt(v, label, filter)).join('')}</select></label>
+      ${cardSelect}
+      <button type="button" class="chip ${n ? 'active' : ''}" data-action="list-filters">Filtros${n ? ` (${n})` : ''}</button>
+    </div>
     <div id="list-results">${listResultsHtml()}</div>`;
 }
 

@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=43';
-import * as core from './core.js?v=43';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=43';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=43';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=43';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=43';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=43';
-import { load } from './data.js?v=43';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=43';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=43';
+import * as db from './db.js?v=46';
+import * as core from './core.js?v=46';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=46';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=46';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=46';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=46';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=46';
+import { load } from './data.js?v=46';
+import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=46';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=46';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -108,8 +108,6 @@ const VIEW_CLICKS = [
   ['[data-report-tab]', (el) => { state.reportTab = el.dataset.reportTab; render(); }],
   ['[data-report-type]', (el) => { state.reportType = el.dataset.reportType; render(); }],
   ['[data-report-period]', (el) => { state.reportPeriod = Number(el.dataset.reportPeriod); render(); }],
-  ['[data-filter]', (el) => { state.filter = el.dataset.filter; state.filterCard = ''; render(); }],
-  ['[data-filter-card]', (el) => { state.filterCard = el.dataset.filterCard; render(); }],
   ['[data-action]', (el) => ACTIONS[el.dataset.action]?.()],
 ];
 
@@ -148,6 +146,9 @@ export function bind() {
   });
 
   $('#view').addEventListener('change', (e) => {
+    // Listas suspensas de Lançamentos: tipo e, com "Cartões", qual cartão.
+    if (e.target.id === 'list-type') { state.filter = e.target.value; state.filterCard = ''; render(); }
+    if (e.target.id === 'list-card') { state.filterCard = e.target.value; render(); }
     if (e.target.id === 'import-file' && e.target.files[0]) importBackup(e.target.files[0]);
     if (e.target.id === 'statement-file' && e.target.files[0]) { importStatementFile(e.target.files[0]); e.target.value = ''; }
   });

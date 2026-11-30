@@ -219,6 +219,28 @@ main {
   border: 1px solid var(--line); background: var(--surface); outline: none;
 }
 .search-row input:focus { border-color: var(--primary); }
+.mode-btn { flex: none; width: 44px; height: 44px; font-size: 1.2rem; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+.list-head { align-items: center; }
+.list-title { flex: 1; margin: 0; font-size: 1rem; font-weight: 650; }
+
+/* Tipo / Cartão / Filtros numa linha só */
+.list-picks { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+.list-picks .chip { flex: none; min-height: 40px; }
+.pick {
+  flex: 1 1 0; min-width: 0; position: relative; display: flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 0 12px; min-height: 40px;
+}
+.pick:focus-within { border-color: var(--primary); }
+.pick span { font-size: .78rem; color: var(--muted); flex: none; }
+/* Com Tipo e Cartão juntos, o celular estreito esconde os rótulos. */
+@media (max-width: 480px) { .list-picks.two .pick span { display: none; } }
+/* O nome do cartão precisa de mais espaço que o tipo. */
+.list-picks.two .pick + .pick { flex-grow: 1.7; }
+.list-picks.two .pick { padding: 0 10px; }
+.pick select {
+  flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: .9rem;
+  font-weight: 600; padding: 8px 0; outline: none; cursor: pointer; text-overflow: ellipsis;
+}
 .result-info { margin: -4px 4px 12px; }
 .day-balance { text-align: right; font-size: .75rem; color: var(--muted); padding: 6px 6px 0; }
 .day-balance strong { color: var(--text); }
