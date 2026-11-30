@@ -1,11 +1,11 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=36';
-import * as core from './core.js?v=36';
+import * as db from './db.js?v=38';
+import * as core from './core.js?v=38';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=36';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=36';
-import { txRow } from './rows.js?v=36';
+import { afterHit, openDebtForm } from './arena.js?v=38';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=38';
+import { txRow } from './rows.js?v=38';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
@@ -330,6 +330,7 @@ export function openAccountForm(existing, preset = {}) {
       <div class="field" style="display:flex;gap:8px">
         <input id="a-icon" type="text" maxlength="4" value="${esc(acc.icon)}" style="width:64px;text-align:center" aria-label="Emoji">
         <input id="a-name" type="text" maxlength="30" placeholder="${invest ? 'Ex.: Tesouro Selic, CDB Banco X, Corretora' : 'Ex.: Nubank, Itaú, Poupança'}" value="${esc(acc.name)}" aria-label="Nome da conta"></div>
+      ${emojiPicker('a-icon', EMOJIS.account, acc.icon)}
       <div class="field"><label class="switch"><input type="checkbox" id="a-invest" ${invest ? 'checked' : ''}>
         <span>📈 É um investimento (Tesouro, CDB, poupança, corretora…)</span></label></div>
       <div class="field"><label for="a-initial" id="a-initial-label">${invest ? 'Quanto já tinha investido aqui (R$)' : 'Saldo inicial (R$)'}</label>
@@ -496,6 +497,7 @@ export function openCardForm(existing) {
       <div class="field" style="display:flex;gap:8px">
         <input id="k-icon" type="text" maxlength="4" value="${esc(card.icon)}" style="width:64px;text-align:center" aria-label="Emoji">
         <input id="k-name" type="text" maxlength="30" placeholder="Ex.: Nubank, Itaú Visa" value="${esc(card.name)}" aria-label="Nome do cartão"></div>
+      ${emojiPicker('k-icon', EMOJIS.card, card.icon)}
       <div class="field"><label for="k-limit">Limite (R$)</label>
         <input id="k-limit" inputmode="decimal" placeholder="0,00" value="${card.limit ? centsToInput(card.limit) : ''}"></div>
       <div class="row2">
@@ -821,6 +823,7 @@ export function openCategories() {
       <div class="field" style="display:flex;gap:8px">
         <input id="c-icon" type="text" maxlength="4" placeholder="🙂" style="width:64px;text-align:center" aria-label="Emoji">
         <input id="c-name" type="text" maxlength="30" placeholder="Nome da categoria" aria-label="Nome"></div>
+      ${emojiPicker('c-icon', EMOJIS.category)}
       <button class="btn" type="submit">Adicionar</button>
       <button class="btn secondary" type="button" data-close>Fechar</button>
     </form></div>`);

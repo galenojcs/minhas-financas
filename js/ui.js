@@ -1,6 +1,6 @@
 // Estado do app e peças de interface usadas por todas as telas
 // (painel inferior, aviso rápido, formatação).
-import * as core from './core.js?v=36';
+import * as core from './core.js?v=38';
 
 export const $ = (sel) => document.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,6 +50,38 @@ export const monthTx = () => core.byMonth(state.transactions, state.month);
 let renderer = null;
 export function setRenderer(fn) { renderer = fn; }
 export function render() { renderer?.(); }
+
+export const EMOJIS = {
+  category: ['🛒', '🍔', '🍕', '☕', '🍺', '🏠', '💡', '💧', '📶', '📱',
+    '🚗', '⛽', '🚌', '✈️', '🏥', '💊', '🏋️', '💇', '👕', '👟',
+    '🎓', '📚', '🎮', '🎬', '🎵', '🐶', '👶', '🎁', '❤️', '🧾',
+    '💳', '🏦', '💰', '💼', '📈', '🪙', '🛠️', '🧹', '🌱', '🏷️'],
+  account: ['🏦', '💰', '💵', '🪙', '👛', '🐷', '💳', '📈', '📊', '💎',
+    '🏛️', '🏠', '💼', '🟣', '🟠', '🔵', '🟢', '🔴', '🟡', '⚫'],
+  card: ['💳', '🟣', '🟠', '🔵', '🟢', '🔴', '🟡', '⚫', '⚪', '🏦',
+    '🛒', '✈️', '⛽', '💎', '⭐', '🔥'],
+  goal: ['🏆', '✈️', '🏖️', '🏠', '🚗', '🏍️', '💍', '🎓', '👶', '🐶',
+    '💻', '📱', '🎮', '🎸', '🛡️', '🚑', '💰', '🐷', '🎁', '🌎'],
+};
+
+// Grade de emojis que preenche o campo #inputId ao tocar.
+export function emojiPicker(inputId, list, current = '') {
+  return `<div class="emoji-grid" role="group" aria-label="Escolher emoji">${list.map((em) =>
+    `<button type="button" data-emoji="${em}" data-emoji-for="${inputId}" aria-label="Usar ${em}"
+      aria-pressed="${em === current}"${em === current ? ' class="on"' : ''}>${em}</button>`).join('')}</div>`;
+}
+
+document.addEventListener('click', (e) => {
+  const em = e.target.closest('[data-emoji-for]');
+  if (!em) return;
+  const input = document.getElementById(em.dataset.emojiFor);
+  if (!input) return;
+  input.value = em.dataset.emoji;
+  em.parentElement.querySelectorAll('[data-emoji]').forEach((b) => {
+    b.classList.toggle('on', b === em);
+    b.setAttribute('aria-pressed', String(b === em));
+  });
+});
 
 export function emptyState(emoji, text) {
   return `<div class="empty"><span class="emoji">${emoji}</span>${text}</div>`;

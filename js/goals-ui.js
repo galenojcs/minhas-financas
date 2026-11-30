@@ -1,7 +1,7 @@
 // Tela e formulários dos objetivos.
-import * as db from './db.js?v=36';
-import * as core from './core.js?v=36';
-import { $, centsToInput, closeSheet, emptyState, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=36';
+import * as db from './db.js?v=38';
+import * as core from './core.js?v=38';
+import { $, centsToInput, closeSheet, EMOJIS, emojiPicker, emptyState, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=38';
 
 export function goalSubtitle(g, p) {
   if (p.status === 'done') return '🎉 Objetivo alcançado!';
@@ -67,6 +67,7 @@ export function openGoalForm(existing) {
       <div class="field" style="display:flex;gap:8px">
         <input id="g-icon" type="text" maxlength="4" value="${esc(goal.icon)}" style="width:64px;text-align:center" aria-label="Emoji">
         <input id="g-name" type="text" maxlength="40" placeholder="Ex.: Viagem, Reserva de emergência" value="${esc(goal.name)}" aria-label="Nome do objetivo"></div>
+      ${emojiPicker('g-icon', EMOJIS.goal, goal.icon)}
       <div class="row2">
         <div class="field"><label for="g-target">Quanto quer juntar (R$)</label>
           <input id="g-target" inputmode="decimal" placeholder="0,00" value="${goal.target ? centsToInput(goal.target) : ''}"></div>
