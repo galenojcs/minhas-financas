@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=39';
-import { donut, bars, line } from './charts.js?v=39';
-import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=39';
-import { syncReminderQueue } from './files.js?v=39';
-import { goalMini, viewGoals } from './goals-ui.js?v=39';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=39';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=39';
-import { txRow } from './rows.js?v=39';
+import * as core from './core.js?v=40';
+import { donut, bars, line } from './charts.js?v=40';
+import { bossesHomeCard, checkBossAttacks, heroPanel, viewBosses } from './arena.js?v=40';
+import { syncReminderQueue } from './files.js?v=40';
+import { goalMini, viewGoals } from './goals-ui.js?v=40';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=40';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=40';
+import { txRow } from './rows.js?v=40';
 
 export { render, txRow };
 
@@ -152,6 +152,9 @@ export function searchText(t) {
   return core.normalizeText(parts.join(' '));
 }
 
+// Cartão escolhido no filtro "Cartões" ('' se for todos ou se foi removido).
+const selectedCard = () => (state.cards.some((c) => c.id === state.filterCard) ? state.filterCard : '');
+
 export const activeFilterCount = () => Object.values(state.listFilter).filter(Boolean).length;
 // Com texto na busca, procura em todos os meses; sem texto, só no mês aberto.
 export function filteredList() {
@@ -162,7 +165,11 @@ export function filteredList() {
     txs = txs.filter((t) => { const text = searchText(t); return words.every((w) => text.includes(w)); });
   }
   if (state.filter === 'pending') txs = txs.filter((t) => !t.paid);
-  else if (state.filter !== 'all') txs = txs.filter((t) => t.type === state.filter);
+  else if (state.filter === 'card') {
+    // Compras no cartão e pagamentos de fatura; um cartão só, se escolhido.
+    const id = selectedCard();
+    txs = txs.filter((t) => t.cardId && (!id || t.cardId === id));
+  } else if (state.filter !== 'all') txs = txs.filter((t) => t.type === state.filter);
   const f = state.listFilter;
   if (f.source) {
     txs = f.source.startsWith('card:')
@@ -187,7 +194,7 @@ export function listResultsHtml() {
   const txs = filteredList();
   const sum = core.summarize(txs);
   const searching = !!core.normalizeText(state.query) || activeFilterCount() || state.filter !== 'all';
-  const sig = JSON.stringify([state.query, state.filter, state.listFilter, state.month]);
+  const sig = JSON.stringify([state.query, state.filter, state.filterCard, state.listFilter, state.month]);
   if (sig !== listPage.sig) listPage = { sig, limit: LIST_PAGE };
   const shown = searching && txs.length > listPage.limit ? core.sortByDateDesc(txs).slice(0, listPage.limit) : txs;
   const groups = core.groupByDay(shown);
@@ -213,12 +220,18 @@ export function viewList() {
   if (state.listMode === 'calendar') return toggle + viewCalendar();
   const chip = (v, label) => `<button class="chip ${state.filter === v ? 'active' : ''}" data-filter="${v}">${label}</button>`;
   const n = activeFilterCount();
+  // Com mais de um cartão, o filtro "Cartões" abre a escolha de qual.
+  const sel = selectedCard();
+  const cardChip = (id, label) => `<button class="chip ${sel === id ? 'active' : ''}" data-filter-card="${esc(id)}">${label}</button>`;
+  const cardRow = state.filter === 'card' && state.cards.length > 1
+    ? `<div class="filters" role="group" aria-label="Escolher cartão">${cardChip('', 'Todos os cartões')}${state.cards.map((c) => cardChip(c.id, `${esc(c.icon)} ${esc(c.name)}`)).join('')}</div>` : '';
   return `${toggle}
     <div class="search-row">
       <input type="search" id="list-search" placeholder="Buscar em todos os meses…" value="${esc(state.query)}" aria-label="Buscar lançamentos" autocomplete="off">
       <button class="chip ${n ? 'active' : ''}" data-action="list-filters">Filtros${n ? ` (${n})` : ''}</button>
     </div>
-    <div class="filters">${chip('all', 'Todos')}${chip('expense', 'Despesas')}${chip('income', 'Receitas')}${chip('pending', 'Pendentes')}${chip('transfer', 'Transferências')}</div>
+    <div class="filters">${chip('all', 'Todos')}${chip('expense', 'Despesas')}${chip('income', 'Receitas')}${chip('pending', 'Pendentes')}${chip('transfer', 'Transferências')}${state.cards.length ? chip('card', 'Cartões') : ''}</div>
+    ${cardRow}
     <div id="list-results">${listResultsHtml()}</div>`;
 }
 

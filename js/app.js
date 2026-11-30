@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=39';
-import * as core from './core.js?v=39';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=39';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=39';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=39';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=39';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=39';
-import { load } from './data.js?v=39';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=39';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=39';
+import * as db from './db.js?v=40';
+import * as core from './core.js?v=40';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=40';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=40';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=40';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=40';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=40';
+import { load } from './data.js?v=40';
+import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=40';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=40';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -107,7 +107,8 @@ const VIEW_CLICKS = [
   ['[data-report-tab]', (el) => { state.reportTab = el.dataset.reportTab; render(); }],
   ['[data-report-type]', (el) => { state.reportType = el.dataset.reportType; render(); }],
   ['[data-report-period]', (el) => { state.reportPeriod = Number(el.dataset.reportPeriod); render(); }],
-  ['[data-filter]', (el) => { state.filter = el.dataset.filter; render(); }],
+  ['[data-filter]', (el) => { state.filter = el.dataset.filter; state.filterCard = ''; render(); }],
+  ['[data-filter-card]', (el) => { state.filterCard = el.dataset.filterCard; render(); }],
   ['[data-action]', (el) => ACTIONS[el.dataset.action]?.()],
 ];
 
