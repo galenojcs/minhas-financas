@@ -104,6 +104,22 @@ main {
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .card-head h3 { margin-bottom: 12px; }
 
+/* Títulos das seções: maiores, com uma barrinha de cor e uma linha embaixo,
+   para separar bem um assunto do outro. */
+.card > h3, .card > .card-head > h3, .section-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 1.08rem; font-weight: 750; letter-spacing: -.01em; color: var(--text);
+}
+.card > h3::before, .card > .card-head > h3::before, .section-title::before {
+  content: ''; flex: none; width: 4px; height: 1.1em; border-radius: 4px; background: var(--primary);
+}
+.card > h3, .card > .card-head {
+  margin: -2px 0 14px; padding-bottom: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+}
+.card > .card-head { align-items: center; }
+.card > .card-head > h3 { margin: 0; padding: 0; border: 0; }
+
 .hero {
   background: var(--primary); color: var(--primary-ink);
   border-radius: var(--radius); padding: 18px 18px 16px; margin-bottom: 14px;
@@ -191,7 +207,7 @@ main {
 .invest-actions .btn { margin: 0; }
 #invest-sheet > .btn.secondary:last-child { margin-top: 14px; }
 .yield-detail .row-between { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
-.section-title { font-size: .85rem; font-weight: 650; color: var(--muted); margin: 18px 4px 10px; }
+.section-title { margin: 24px 4px 12px; }
 .card.hint { font-size: .9rem; padding: 12px 14px; }
 
 /* Cartões de crédito */
@@ -894,4 +910,78 @@ button.sync-banner { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-art *, .stage-hero.lunge, .hero-panel.hurt .hero-fig { animation: none !important; }
+}
+
+/* ---- Início: resumo, blocos e colunas ----
+   No celular: uma coluna, na ordem de sempre (cada bloco tem "order").
+   No computador (abaixo): 4 cartões de resumo e duas colunas. */
+.brand, .kpis { display: none; }
+.home-cols { display: flex; flex-direction: column; }
+.home-col { display: contents; }
+.home-block > .section-title:first-child { margin-top: 4px; }
+.cards-total {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 10px 16px; margin: -2px 0 16px; font-size: .9rem; color: var(--muted);
+}
+.cards-total strong { color: var(--expense); font-size: 1rem; }
+
+/* ---- Computador: menu à esquerda ---- */
+@media (min-width: 1024px) {
+  :root { --side: 232px; }
+  body { padding-left: var(--side); }
+
+  .tabbar {
+    top: 0; right: auto; width: var(--side); display: flex; flex-direction: column; gap: 2px;
+    padding: 20px 12px; border-top: 0; border-right: 1px solid var(--line);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px;
+    font-weight: 700; font-size: 1.1rem; color: var(--text); white-space: nowrap;
+  }
+  .brand span { font-size: 1.4rem; }
+  .tabbar button {
+    flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%;
+    padding: 11px 14px; border-radius: 12px; font-size: .95rem; letter-spacing: 0;
+  }
+  .tabbar button:hover { background: var(--surface-2); color: var(--text); }
+  .tabbar button.active { background: var(--surface-2); }
+  .tabbar button span { font-size: 1.15rem; width: 24px; text-align: center; }
+
+  /* O botão + vira "Novo lançamento" no topo do menu. */
+  .fab {
+    top: 74px; bottom: auto; left: 22px; right: auto; width: calc(var(--side) - 44px); height: 46px;
+    border-radius: 999px; font-size: 1.5rem; display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .fab::after { content: 'Novo lançamento'; font-size: .95rem; font-weight: 650; }
+  .tabbar .brand { margin-bottom: 64px; }
+
+  main { padding-bottom: 48px; }
+  .sheet { left: var(--side); }
+  .toast { margin-left: calc(var(--side) / 2); }
+
+  /* Início largo: resumo em 4 cartões e duas colunas. */
+  #view[data-view="home"] { max-width: 1120px; padding-inline: 28px; }
+  .topbar { padding-inline: max(16px, calc((100% - 640px) / 2)); }
+  #view[data-view="home"] .hero { display: none; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .kpi {
+    display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; padding: 16px;
+    border: 0; text-align: left; color: inherit; min-width: 0;
+  }
+  .kpi:hover { outline: 1px solid var(--line); }
+  .kpi-ico {
+    flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 1.15rem; font-weight: 700; color: #fff;
+  }
+  .k-bal { background: #3b82f6; }
+  .k-in { background: var(--income); }
+  .k-out { background: var(--expense); }
+  .k-card { background: #0f9f8f; }
+  .kpi-txt { flex: 1; min-width: 0; }
+  .kpi-txt small { display: block; color: var(--muted); font-size: .82rem; }
+  .kpi-txt strong { display: block; font-size: 1.15rem; overflow-wrap: anywhere; }
+  .kpi-go { color: var(--muted); font-size: 1.2rem; }
+
+  .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; align-items: start; }
+  .home-col { display: block; min-width: 0; }
 }
