@@ -1,7 +1,7 @@
 // Linha de um lançamento (lista, faturas, chefões, contas a vencer).
 // Fica à parte para formulários e Arena usarem sem importar views.js.
-import * as core from './core.js?v=61';
-import { accById, cardById, catById, esc, state } from './ui.js?v=61';
+import * as core from './core.js?v=62';
+import { accById, cardById, catById, esc, state } from './ui.js?v=62';
 
 export function txRow(t) {
   const onCard = core.isCardPurchase(t);

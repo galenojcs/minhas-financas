@@ -154,6 +154,9 @@ main {
 .card-group .chev { display: inline-block; transition: transform .15s; color: var(--muted); }
 .card-group[open] .chev { transform: rotate(90deg); }
 .card-group-body { padding: 0 10px 4px; }
+.home-card-group { margin: 0 0 8px; box-shadow: none; background: var(--surface-2, rgba(255,255,255,.03)); }
+.home-card-group .tx-list { box-shadow: none; background: transparent; border-radius: 0 0 var(--radius) 0; }
+.home-card-group + .tx-list.flat { margin-top: 4px; }
 .tx-list { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 .tx-list.flat { box-shadow: none; margin: 0 -16px -16px; border-radius: 0 0 var(--radius) var(--radius); }
 .tx { display: flex; align-items: center; border-bottom: 1px solid var(--line); }

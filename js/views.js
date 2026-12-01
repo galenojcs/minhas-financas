@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=61';
-import { donut, bars, line } from './charts.js?v=61';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=61';
-import { syncReminderQueue } from './files.js?v=61';
-import { goalMini, viewGoals } from './goals-ui.js?v=61';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=61';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=61';
-import { txRow } from './rows.js?v=61';
+import * as core from './core.js?v=62';
+import { donut, bars, line } from './charts.js?v=62';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=62';
+import { syncReminderQueue } from './files.js?v=62';
+import { goalMini, viewGoals } from './goals-ui.js?v=62';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=62';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=62';
+import { txRow } from './rows.js?v=62';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -100,6 +100,26 @@ function homeCardsSection(today) {
   </section>`;
 }
 
+// Início → "Últimos lançamentos": um bloco por cartão com as compras do mês,
+// fechado até um toque (o estado aberto é guardado à parte da lista).
+function homeCardGroups(txs) {
+  const byCard = new Map(state.cards.map((c) => [c.id, []]));
+  for (const t of txs.filter(core.isCardPurchase)) {
+    if (!byCard.has(t.cardId)) byCard.set(t.cardId, []);
+    byCard.get(t.cardId).push(t);
+  }
+  return [...byCard].filter(([, items]) => items.length).map(([id, items]) => {
+    const card = cardById(id);
+    const key = `home:${id}`;
+    return `
+      <details class="card-group home-card-group" data-card-group="${esc(key)}" style="--card-color:${esc(card.color || 'var(--primary)')}"${openCardGroups.has(key) ? ' open' : ''}>
+        <summary class="card-group-head"><strong><span class="chev" aria-hidden="true">▸</span> ${esc(card.icon || '💳')} ${esc(card.name)}</strong>
+          <span><small class="muted">${items.length} lanç. · </small><span class="expense">−${core.formatMoney(core.summarize(items).expense)}</span></span></summary>
+        <div class="tx-list">${core.sortByDateDesc(items).map(txRow).join('')}</div>
+      </details>`;
+  }).join('');
+}
+
 export function viewHome() {
   const txs = monthTx();
   const sum = core.summarize(txs);
@@ -112,7 +132,10 @@ export function viewHome() {
   pending.expense += invoicesDue.reduce((s, i) => s + i.remaining, 0);
   const byCat = core.expensesByCategory(txs, state.categories);
   const status = (planStatus()?.status || []).filter((s) => s.level !== 'ok');
-  const recent = core.sortByDateDesc(txs).slice(0, 5);
+  // Compras no cartão ficam num bloco por cartão (fechado até um toque); as 5
+  // linhas de "Últimos lançamentos" ficam para o resto do mês.
+  const recent = core.sortByDateDesc(txs.filter((t) => !core.isCardPurchase(t))).slice(0, 5);
+  const recentCards = homeCardGroups(txs);
   const endLabel = core.formatDate(core.monthEnd(state.month)).slice(0, 5);
   const today = core.todayISO();
   const bills = core.upcomingBills(state.transactions, state.cards, today, state.reminders.days);
@@ -165,7 +188,7 @@ export function viewHome() {
 
     ${block(13, `<section class="card"><div class="card-head"><h3>Últimos lançamentos</h3>
       ${txs.length > 5 ? '<button class="chip" data-go="list">Ver todos</button>' : ''}</div>
-      ${recent.length ? `<div class="tx-list flat">${recent.map(txRow).join('')}</div>`
+      ${recent.length || recentCards ? `${recentCards}<div class="tx-list flat">${recent.map(txRow).join('')}</div>`
         : emptyState('🪙', 'Toque no <strong>+</strong> para registrar seu primeiro lançamento.')}
     </section>`)}
 
