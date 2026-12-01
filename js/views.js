@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=59';
-import { donut, bars, line } from './charts.js?v=59';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=59';
-import { syncReminderQueue } from './files.js?v=59';
-import { goalMini, viewGoals } from './goals-ui.js?v=59';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=59';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=59';
-import { txRow } from './rows.js?v=59';
+import * as core from './core.js?v=60';
+import { donut, bars, line } from './charts.js?v=60';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=60';
+import { syncReminderQueue } from './files.js?v=60';
+import { goalMini, viewGoals } from './goals-ui.js?v=60';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=60';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=60';
+import { txRow } from './rows.js?v=60';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -273,38 +273,40 @@ export function listResultsHtml() {
   const sig = JSON.stringify([state.query, state.filter, state.filterCard, state.listFilter, state.month]);
   if (sig !== listPage.sig) listPage = { sig, limit: LIST_PAGE };
   const shown = searching && txs.length > listPage.limit ? core.sortByDateDesc(txs).slice(0, listPage.limit) : txs;
-  const groups = core.groupByDay(shown);
   // "Saldo no fim do dia" só faz sentido vendo o mês inteiro, sem filtros.
   const showDayBalance = !searching;
-  const dayHtml = (g) => `
+  const dayHtml = (g, balance = showDayBalance) => `
       <div class="day">
         <div class="day-head"><span>${core.formatDate(g.date)}</span>
           <span class="${g.total >= 0 ? 'income' : 'expense'}">${g.total ? core.formatMoney(g.total) : ''}</span></div>
         <div class="tx-list">${g.items.map(txRow).join('')}</div>
-        ${showDayBalance ? `<div class="day-balance">Saldo no fim do dia <strong>${core.formatMoney(core.balanceAtEndOfDay(state.accounts, state.transactions, g.date))}</strong></div>` : ''}
+        ${balance ? `<div class="day-balance">Saldo no fim do dia <strong>${core.formatMoney(core.balanceAtEndOfDay(state.accounts, state.transactions, g.date))}</strong></div>` : ''}
       </div>`;
-  // Tipo "Cartões": um bloco por cartão (na ordem cadastrada), dias dentro.
-  let body;
-  if (state.filter === 'card' && shown.length) {
-    const byCard = new Map(state.cards.map((c) => [c.id, []]));
-    for (const t of shown) {
-      if (!byCard.has(t.cardId)) byCard.set(t.cardId, []);
-      byCard.get(t.cardId).push(t);
-    }
-    body = [...byCard].filter(([, items]) => items.length).map(([id, items]) => {
-      const card = cardById(id);
-      const s = core.summarize(items);
-      // Começa fechado (só o cabeçalho); um toque abre a lista do cartão.
-      return `
+  // Tipos "Cartões" e "Todos": gastos no cartão vão para um bloco por cartão
+  // (na ordem cadastrada), fechado até um toque, para não ocupar a tela. Em
+  // "Todos" só as compras no cartão; pagamento de fatura sai da conta e fica
+  // na lista por dia, junto com o resto.
+  const onCard = state.filter === 'card' ? () => true : state.filter === 'all' ? core.isCardPurchase : () => false;
+  const cardTxs = shown.filter(onCard);
+  const dayTxs = cardTxs.length ? shown.filter((t) => !onCard(t)) : shown;
+  const byCard = new Map(state.cards.map((c) => [c.id, []]));
+  for (const t of cardTxs) {
+    if (!byCard.has(t.cardId)) byCard.set(t.cardId, []);
+    byCard.get(t.cardId).push(t);
+  }
+  const cardBlocks = [...byCard].filter(([, items]) => items.length).map(([id, items]) => {
+    const card = cardById(id);
+    const s = core.summarize(items);
+    return `
       <details class="card-group" data-card-group="${esc(id)}" style="--card-color:${esc(card.color || 'var(--primary)')}"${openCardGroups.has(id) ? ' open' : ''}>
         <summary class="card-group-head"><strong><span class="chev" aria-hidden="true">▸</span> ${esc(card.icon || '💳')} ${esc(card.name)}</strong>
           <span><small class="muted">${items.length} lanç. · </small><span class="expense">−${core.formatMoney(s.expense)}</span></span></summary>
-        <div class="card-group-body">${core.groupByDay(items).map(dayHtml).join('')}</div>
+        <div class="card-group-body">${core.groupByDay(items).map((g) => dayHtml(g, false)).join('')}</div>
       </details>`;
-    }).join('');
-  } else {
-    body = groups.length ? groups.map(dayHtml).join('') : emptyState('📭', searching ? 'Nada encontrado.' : 'Nenhum lançamento neste mês.');
-  }
+  }).join('');
+  const groups = core.groupByDay(dayTxs);
+  const body = shown.length ? cardBlocks + groups.map((g) => dayHtml(g)).join('')
+    : emptyState('📭', searching ? 'Nada encontrado.' : 'Nenhum lançamento neste mês.');
   return `
     ${searching ? `<p class="muted small result-info">${txs.length} lançamento(s)${state.query.trim() ? ' em todos os meses' : ''} ·
       <span class="income">+${core.formatMoney(sum.income)}</span> · <span class="expense">−${core.formatMoney(sum.expense)}</span>${shown.length < txs.length ? ` · mostrando os ${shown.length} mais recentes` : ''}</p>` : ''}
