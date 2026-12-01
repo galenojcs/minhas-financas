@@ -1,8 +1,8 @@
 // Sincronização com o Google Drive do próprio usuário.
 // Os dados ficam num arquivo da pasta escondida "appDataFolder": só este
 // app enxerga, e o arquivo não aparece entre os arquivos do Drive.
-import { SYNC_STORES, keyOf } from './db.js?v=60';
-import { dedupeSnapshot } from './core.js?v=60';
+import { SYNC_STORES, keyOf } from './db.js?v=61';
+import { dedupeSnapshot } from './core.js?v=61';
 
 const FILE_NAME = 'financas-sync.json';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
@@ -121,12 +121,14 @@ export function preload() { loadGis().catch(() => {}); }
 
 // Pede um acesso ao Drive (vale cerca de 1 hora). Abre a janela do Google;
 // precisa ser chamado a partir de um toque da pessoa.
-export async function requestToken(clientId, { consent = false } = {}) {
+export async function requestToken(clientId, { consent = false, hint = '' } = {}) {
   await loadGis();
   return new Promise((resolve, reject) => {
     const client = google.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: SCOPE,
+      // Já sabe a conta: a janela abre e fecha sozinha, sem escolher conta.
+      ...(hint ? { login_hint: hint } : {}),
       callback: (resp) => {
         if (resp.error) return reject(new AuthError(resp.error_description || resp.error));
         if (!google.accounts.oauth2.hasGrantedAllScopes(resp, 'https://www.googleapis.com/auth/drive.appdata')) {

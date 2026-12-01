@@ -1,16 +1,22 @@
 // Sincronização com o Google Drive (telas e controle).
-import * as db from './db.js?v=60';
-import * as core from './core.js?v=60';
-import * as sync from './sync.js?v=60';
-import { GOOGLE_CLIENT_ID } from './config.js?v=60';
-import { load } from './data.js?v=60';
-import { $, closeSheet, esc, formatDateTime, openSheet, render, state, toast } from './ui.js?v=60';
+import * as db from './db.js?v=61';
+import * as core from './core.js?v=61';
+import * as sync from './sync.js?v=61';
+import { GOOGLE_CLIENT_ID } from './config.js?v=61';
+import { load } from './data.js?v=61';
+import { $, closeSheet, esc, formatDateTime, openSheet, render, state, toast } from './ui.js?v=61';
 
 export const TOKEN_KEY = 'financas-google-token';
 export let syncRunning = false;
 export let syncAgain = false;
 export let syncTimer = null;
 export let changeCount = 0;
+// Alterações deste aparelho que ainda não chegaram ao Drive (sobrevive a
+// fechar o app: no dia seguinte o app ainda sabe que falta enviar).
+export const PENDING_KEY = 'financas-sync-pending';
+export const hasPending = () => Boolean(localStorage.getItem(PENDING_KEY));
+function markPending() { if (!hasPending()) localStorage.setItem(PENDING_KEY, String(Date.now())); }
+function clearPending() { localStorage.removeItem(PENDING_KEY); }
 
 export function storedToken() {
   try {
@@ -39,6 +45,9 @@ export function syncBanner() {
   if (!s.enabled) return backupBanner();
   const days = core.daysSince(s.lastAt);
   const stale = days >= STALE_SYNC_DAYS && days !== Infinity;
+  if (s.status === 'needs-auth' && hasPending()) {
+    return '<button class="sync-banner warn" data-action="sync-now">☁️ Há alterações ainda não enviadas ao Google Drive · toque para enviar</button>';
+  }
   if (s.status === 'needs-auth') {
     return `<button class="sync-banner${stale ? ' warn' : ''}" data-action="sync-now">☁️ ${stale
       ? `Sem sincronizar há ${days} dias · toque para sincronizar` : 'Toque para sincronizar com o Google Drive'}</button>`;
@@ -82,7 +91,8 @@ export async function getToken(interactive, consent = false) {
   const saved = storedToken();
   if (saved) return saved;
   if (!interactive) return null;
-  const t = await sync.requestToken(GOOGLE_CLIENT_ID, { consent });
+  lastPromptAt = Date.now();
+  const t = await sync.requestToken(GOOGLE_CLIENT_ID, { consent, hint: state.sync.email });
   saveToken(t);
   return t.token;
 }
@@ -113,6 +123,7 @@ export async function runSync({ interactive = false } = {}) {
     if (remoteChanged || !fileId) fileId = await sync.upload(token, fileId, merged);
     state.sync.fileId = fileId;
     state.sync.lastAt = Date.now();
+    if (changeCount === before) clearPending();
     await db.setSetting('syncFileId', fileId);
     await db.setSetting('syncLastAt', state.sync.lastAt);
     if (localChanged) {
@@ -158,9 +169,35 @@ export function autoSyncTick(now = Date.now()) {
   return true;
 }
 
+// O acesso do Google vale cerca de 1 hora e só pode ser renovado a partir
+// de um toque (o navegador bloqueia a janela do Google sem toque). Por isso,
+// se há algo para enviar e o acesso venceu, o próprio toque que salvou (ou o
+// próximo toque no app) renova o acesso e envia. Se a pessoa fechar a janela
+// do Google, espera 10 minutos antes de abrir de novo.
+export const PROMPT_COOLDOWN_MS = 10 * 60 * 1000;
+let lastPromptAt = 0;
+
+export function canRenewNow(now = Date.now()) {
+  return state.sync.enabled && Boolean(GOOGLE_CLIENT_ID) && navigator.onLine
+    && !storedToken() && hasPending()
+    && Boolean(navigator.userActivation?.isActive)
+    && now - lastPromptAt >= PROMPT_COOLDOWN_MS;
+}
+
+function onLocalChange() {
+  changeCount += 1;
+  markPending();
+  if (canRenewNow() && !syncRunning) { clearTimeout(syncTimer); runSync({ interactive: true }); return; }
+  scheduleSync();
+}
+
 export function setupSync() {
   setInterval(autoSyncTick, 30 * 1000);
-  db.onChange(() => { changeCount += 1; scheduleSync(); });
+  db.onChange(onLocalChange);
+  // Alterações pendentes de outro dia/sessão: o primeiro toque no app envia.
+  document.addEventListener('pointerup', () => {
+    if (state.sync.status === 'needs-auth' && !syncRunning && canRenewNow()) runSync({ interactive: true });
+  }, true);
   window.addEventListener('online', () => scheduleSync(500));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - state.sync.lastAt > 60000) scheduleSync(500);
@@ -239,7 +276,7 @@ export function openSyncSheet() {
       <div><small>Última sincronização</small><strong>${formatDateTime(s.lastAt)}</strong></div>
     </div>
     <p class="small muted" id="sync-info">${syncSubtitle()}</p>
-    <p class="small muted">O app sincroniza sozinho ao abrir, logo depois de cada alteração e, com o app aberto, a cada 5 minutos (para trazer o que mudou no outro aparelho). Por segurança, o acesso do Google vale cerca de 1 hora: depois disso, aparece um aviso na tela inicial pedindo um toque para sincronizar.</p>
+    <p class="small muted">O app sincroniza sozinho ao abrir, logo depois de cada alteração e, com o app aberto, a cada 5 minutos (para trazer o que mudou no outro aparelho). Por segurança, o acesso do Google vale cerca de 1 hora e só pode ser renovado com um toque: quando ele vence e há alterações para enviar, o próprio toque que salvou (ou o próximo toque no app) abre rapidamente a janela do Google e envia.</p>
     <button class="btn" type="button" id="sync-now">Sincronizar agora</button>
     <button class="btn secondary" type="button" id="sync-off">Desligar neste aparelho</button>
     <button class="btn danger" type="button" id="sync-delete">Apagar a cópia do Google Drive</button>
