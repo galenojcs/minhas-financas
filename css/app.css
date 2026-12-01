@@ -145,11 +145,15 @@ main {
   display: flex; justify-content: space-between;
   font-size: .8rem; color: var(--muted); padding: 0 4px 6px;
 }
-.card-group { margin-bottom: 20px; padding-left: 10px; border-left: 3px solid var(--card-color); }
+.card-group { margin-bottom: 10px; border-left: 3px solid var(--card-color); background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
 .card-group-head {
   display: flex; justify-content: space-between; align-items: baseline;
-  padding: 2px 4px 10px; font-size: .95rem;
+  padding: 12px 14px; font-size: .95rem; cursor: pointer; list-style: none;
 }
+.card-group-head::-webkit-details-marker { display: none; }
+.card-group .chev { display: inline-block; transition: transform .15s; color: var(--muted); }
+.card-group[open] .chev { transform: rotate(90deg); }
+.card-group-body { padding: 0 10px 4px; }
 .tx-list { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 .tx-list.flat { box-shadow: none; margin: 0 -16px -16px; border-radius: 0 0 var(--radius) var(--radius); }
 .tx { display: flex; align-items: center; border-bottom: 1px solid var(--line); }

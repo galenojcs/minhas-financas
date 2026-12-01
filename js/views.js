@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=58';
-import { donut, bars, line } from './charts.js?v=58';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=58';
-import { syncReminderQueue } from './files.js?v=58';
-import { goalMini, viewGoals } from './goals-ui.js?v=58';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=58';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=58';
-import { txRow } from './rows.js?v=58';
+import * as core from './core.js?v=59';
+import { donut, bars, line } from './charts.js?v=59';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=59';
+import { syncReminderQueue } from './files.js?v=59';
+import { goalMini, viewGoals } from './goals-ui.js?v=59';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=59';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=59';
+import { txRow } from './rows.js?v=59';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -256,6 +256,16 @@ export const LIST_PAGE = 100;
 let listPage = { sig: '', limit: LIST_PAGE };
 export function showMoreResults() { listPage.limit += 2 * LIST_PAGE; }
 
+// Blocos de cartão que o usuário abriu: continuam abertos quando a lista é
+// redesenhada (busca, edição de um lançamento). "toggle" não borbulha, por
+// isso o ouvinte fica na captura.
+const openCardGroups = new Set();
+document.addEventListener('toggle', (e) => {
+  const id = e.target?.dataset?.cardGroup;
+  if (id === undefined) return;
+  if (e.target.open) openCardGroups.add(id); else openCardGroups.delete(id);
+}, true);
+
 export function listResultsHtml() {
   const txs = filteredList();
   const sum = core.summarize(txs);
@@ -284,12 +294,13 @@ export function listResultsHtml() {
     body = [...byCard].filter(([, items]) => items.length).map(([id, items]) => {
       const card = cardById(id);
       const s = core.summarize(items);
+      // Começa fechado (só o cabeçalho); um toque abre a lista do cartão.
       return `
-      <section class="card-group" style="--card-color:${esc(card.color || 'var(--primary)')}">
-        <div class="card-group-head"><strong>${esc(card.icon || '💳')} ${esc(card.name)}</strong>
-          <span><small class="muted">${items.length} lanç. · </small><span class="expense">−${core.formatMoney(s.expense)}</span></span></div>
-        ${core.groupByDay(items).map(dayHtml).join('')}
-      </section>`;
+      <details class="card-group" data-card-group="${esc(id)}" style="--card-color:${esc(card.color || 'var(--primary)')}"${openCardGroups.has(id) ? ' open' : ''}>
+        <summary class="card-group-head"><strong><span class="chev" aria-hidden="true">▸</span> ${esc(card.icon || '💳')} ${esc(card.name)}</strong>
+          <span><small class="muted">${items.length} lanç. · </small><span class="expense">−${core.formatMoney(s.expense)}</span></span></summary>
+        <div class="card-group-body">${core.groupByDay(items).map(dayHtml).join('')}</div>
+      </details>`;
     }).join('');
   } else {
     body = groups.length ? groups.map(dayHtml).join('') : emptyState('📭', searching ? 'Nada encontrado.' : 'Nenhum lançamento neste mês.');
