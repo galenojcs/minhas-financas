@@ -1,12 +1,13 @@
 // Estado do app e peças de interface usadas por todas as telas
 // (painel inferior, aviso rápido, formatação).
-import * as core from './core.js?v=72';
+import * as core from './core.js?v=74';
 
 export const $ = (sel) => document.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const state = {
   view: 'home',
+  homeHidden: new Set(['incomeCats', 'economy']), // quadros do Início que a pessoa escondeu
   month: core.monthKey(core.todayISO()),
   filter: 'all',
   filterCard: '', // com o filtro "Cartões": '' = todos os cartões, senão o id

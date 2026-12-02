@@ -1,9 +1,9 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=72';
-import * as core from './core.js?v=72';
-import * as statement from './statement.js?v=72';
-import { load } from './data.js?v=72';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=72';
+import * as db from './db.js?v=74';
+import * as core from './core.js?v=74';
+import * as statement from './statement.js?v=74';
+import { load } from './data.js?v=74';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=74';
 
 export async function exportBackup() {
   const data = await db.exportAll();
@@ -199,6 +199,49 @@ export function reminderText(days) {
   const late = bills.filter((b) => b.overdue).length;
   const first = bills.slice(0, 3).map((b) => (b.kind === 'invoice' ? `Fatura ${b.invoice.card.name}` : b.tx.description || catById(b.tx.categoryId).name)).join(', ');
   return `${late ? `${late} vencida(s). ` : ''}${bills.length} conta(s) pendente(s): ${first}${bills.length > 3 ? '…' : ''}`;
+}
+
+// Ajustes → "Quadros do Início": quais quadros aparecem na tela inicial.
+// left/right: a coluna do Início no computador (no celular vira uma lista).
+export const HOME_BLOCKS = {
+  left: [
+    ['categories', 'Gráfico de despesas por categoria'],
+    ['incomeCats', 'Gráfico de receitas por categoria'],
+    ['months', 'Gráfico dos últimos 6 meses'],
+    ['recent', 'Últimos lançamentos'],
+    ['goals', 'Objetivos'],
+    ['invest', 'Investimentos'],
+    ['arena', 'Arena'],
+  ],
+  right: [
+    ['stats', 'Fim do mês, a receber e a pagar'],
+    ['bills', 'Contas a vencer'],
+    ['cards', 'Cartões de crédito'],
+    ['budget', 'Atenção ao orçamento'],
+    ['invoices', 'Faturas a pagar no mês'],
+    ['economy', 'Economia do mês (meu desempenho)'],
+  ],
+};
+
+export function openHomeSettings() {
+  const box = ([id, label]) => `<label class="home-opt"><input type="checkbox" value="${id}" ${state.homeHidden.has(id) ? '' : 'checked'}><span>${label}</span></label>`;
+  openSheet('Quadros do Início', `
+    <form id="home-form">
+      <p class="muted small" style="margin-top:-8px">Quais quadros você quer ver na tela inicial? Quadro sem dados no mês (por exemplo, sem objetivos) não aparece mesmo marcado.</p>
+      <div class="home-opts">
+        <div><h3 class="small muted">Coluna da esquerda</h3>${HOME_BLOCKS.left.map(box).join('')}</div>
+        <div><h3 class="small muted">Coluna da direita</h3>${HOME_BLOCKS.right.map(box).join('')}</div>
+      </div>
+      <button class="btn" type="submit">Salvar</button>
+      <button class="btn secondary" type="button" data-close>Cancelar</button>
+    </form>`);
+  $('#home-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const hidden = [...e.target.querySelectorAll('input[type=checkbox]')].filter((c) => !c.checked).map((c) => c.value);
+    state.homeHidden = new Set(hidden);
+    await db.setSetting('homeHidden', hidden);
+    closeSheet(); render(); toast('Início atualizado');
+  });
 }
 
 export function openReminders() {

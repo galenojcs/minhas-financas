@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=72';
-import { donut, bars, line } from './charts.js?v=72';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=72';
-import { syncReminderQueue } from './files.js?v=72';
-import { goalMini, viewGoals } from './goals-ui.js?v=72';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=72';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=72';
-import { txRow } from './rows.js?v=72';
+import * as core from './core.js?v=74';
+import { donut, bars, line } from './charts.js?v=74';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=74';
+import { syncReminderQueue } from './files.js?v=74';
+import { goalMini, viewGoals } from './goals-ui.js?v=74';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=74';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=74';
+import { txRow } from './rows.js?v=74';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -159,7 +159,11 @@ export function viewHome() {
   }, 0);
   // Cada bloco tem a ordem do celular (uma coluna); no computador os blocos
   // se dividem em duas colunas (veja .home-cols no CSS).
-  const block = (order, html) => (html ? `<div class="home-block" style="order:${order}">${html}</div>` : '');
+  // Quadros escondidos em Ajustes → "Quadros do Início" não aparecem.
+  const block = (order, html, id) => (html && !state.homeHidden.has(id) ? `<div class="home-block" style="order:${order}">${html}</div>` : '');
+  const shown = (id) => !state.homeHidden.has(id);
+  const byIncome = shown('incomeCats') ? core.expensesByCategory(txs, state.categories, 'income') : [];
+  const perf = shown('economy') ? core.monthPerformance(state.transactions, state.categories, state.month) : null;
 
   return `${syncBanner()}
     <section class="kpis" aria-label="Resumo do mês">
@@ -182,52 +186,62 @@ export function viewHome() {
     <div class="home-col">
     ${block(11, `<section class="card"><div class="card-head"><h3>Despesas por categoria</h3>
       <button class="chip" data-go="reports" data-report-go="categories">Relatórios</button></div>
-      ${byCat.length ? donut(byCat) : emptyState('🍩', 'Nenhuma despesa neste mês.')}</section>`)}
+      ${byCat.length ? donut(byCat) : emptyState('🍩', 'Nenhuma despesa neste mês.')}</section>`, 'categories')}
+
+    ${block(11, `<section class="card"><div class="card-head"><h3>Receitas por categoria</h3>
+      <button class="chip" data-go="reports" data-report-go="categories" data-report-type-go="income">Relatórios</button></div>
+      ${byIncome.length ? donut(byIncome) : emptyState('💰', 'Nenhuma receita neste mês.')}</section>`, 'incomeCats')}
 
     ${block(12, `<section class="card"><div class="card-head"><h3>Últimos 6 meses</h3>
       <button class="chip" data-go="reports" data-report-go="monthly">Ver mais</button></div>
-      ${bars(core.monthlySeries(state.transactions, state.month, 6))}</section>`)}
+      ${bars(core.monthlySeries(state.transactions, state.month, 6))}</section>`, 'months')}
 
     ${block(13, `<section class="card"><div class="card-head"><h3>Últimos lançamentos</h3>
       ${txs.length > 5 ? '<button class="chip" data-go="list">Ver todos</button>' : ''}</div>
       ${recent.length || recentCards ? `${recentCards}<div class="tx-list flat">${recent.map(txRow).join('')}</div>`
         : emptyState('🪙', 'Toque no <strong>+</strong> para registrar seu primeiro lançamento.')}
-    </section>`)}
+    </section>`, 'recent')}
 
     ${block(10, activeGoals.length ? `<section class="card"><div class="card-head"><h3>🏆 Objetivos</h3>
       <button class="chip" data-go="goals">Ver todos</button></div>
-      ${activeGoals.slice(0, 2).map(goalMini).join('')}</section>` : '')}
-    </div>
-    <div class="home-col">
-    ${block(2, `<section class="card stats">
-      <div title="Saldo previsto em ${endLabel}"><small>Fim do mês</small><strong class="${forecast < 0 ? 'expense' : ''}">${core.formatMoney(forecast)}</strong></div>
-      <button data-go="list" data-filter-go="pending"><small>A receber</small><strong class="income">${core.formatMoney(pending.income)}</strong></button>
-      <button data-go="list" data-filter-go="pending"><small>A pagar</small><strong class="expense">${core.formatMoney(pending.expense)}</strong></button>
-    </section>`)}
-
-    ${block(4, bills.length ? `<section class="card"><div class="card-head"><h3>🔔 Contas a vencer</h3>
-      <button class="chip" data-go="list" data-mode-go="calendar">Calendário</button></div>
-      <p class="muted small" style="margin:-4px 0 8px">${lateCount ? `<span class="expense">${lateCount} vencida(s)</span> · ` : ''}pendentes em ${esc(core.monthLabel(state.month).toLowerCase())}</p>
-      ${billInv.map((b) => invoiceItem(b.invoice)).join('')}
-      ${billTx.length ? `<div class="tx-list flat">${billTx.map((b) => txRow(b.tx)).join('')}</div>` : ''}
-      ${bills.length - billInv.length > billTx.length ? `<p class="muted small" style="margin:8px 0 0">e mais ${bills.length - billInv.length - billTx.length} no calendário.</p>` : ''}</section>` : '')}
-
-    ${block(7, state.cards.length ? homeCardsSection(today) : '')}
-
-    ${block(5, status.length ? `<section class="card"><h3>⚠️ Atenção ao orçamento</h3>
-      ${status.slice(0, 3).map(budgetRow).join('')}</section>` : '')}
-
-    ${block(6, otherInvoices.length ? `<section class="card"><h3>💳 Faturas a pagar neste mês</h3>
-      ${otherInvoices.map(invoiceItem).join('')}</section>` : '')}
+      ${activeGoals.slice(0, 2).map(goalMini).join('')}</section>` : '', 'goals')}
 
     ${block(3, inv.count ? `<button class="card invest-tile" data-go="accounts">
       <span class="ico">📈</span>
       <span class="info"><small class="muted">Investido</small><strong>${core.formatMoney(inv.balance)}</strong></span>
       <span class="yield"><small class="muted">Rendeu no mês</small>
         <strong class="${inv.yieldMonth < 0 ? 'expense' : 'income'}">${inv.yieldMonth < 0 ? '−' : '+'} ${core.formatMoney(Math.abs(inv.yieldMonth))}</strong></span>
-    </button>` : '')}
+    </button>` : '', 'invest')}
 
-    ${block(8, arenaHomeCard())}
+    ${block(8, arenaHomeCard(), 'arena')}
+    </div>
+    <div class="home-col">
+    ${block(2, `<section class="card stats">
+      <div title="Saldo previsto em ${endLabel}"><small>Fim do mês</small><strong class="${forecast < 0 ? 'expense' : ''}">${core.formatMoney(forecast)}</strong></div>
+      <button data-go="list" data-filter-go="pending"><small>A receber</small><strong class="income">${core.formatMoney(pending.income)}</strong></button>
+      <button data-go="list" data-filter-go="pending"><small>A pagar</small><strong class="expense">${core.formatMoney(pending.expense)}</strong></button>
+    </section>`, 'stats')}
+
+    ${block(4, bills.length ? `<section class="card"><div class="card-head"><h3>🔔 Contas a vencer</h3>
+      <button class="chip" data-go="list" data-mode-go="calendar">Calendário</button></div>
+      <p class="muted small" style="margin:-4px 0 8px">${lateCount ? `<span class="expense">${lateCount} vencida(s)</span> · ` : ''}pendentes em ${esc(core.monthLabel(state.month).toLowerCase())}</p>
+      ${billInv.map((b) => invoiceItem(b.invoice)).join('')}
+      ${billTx.length ? `<div class="tx-list flat">${billTx.map((b) => txRow(b.tx)).join('')}</div>` : ''}
+      ${bills.length - billInv.length > billTx.length ? `<p class="muted small" style="margin:8px 0 0">e mais ${bills.length - billInv.length - billTx.length} no calendário.</p>` : ''}</section>` : '', 'bills')}
+
+    ${block(7, state.cards.length ? homeCardsSection(today) : '', 'cards')}
+
+    ${block(5, status.length ? `<section class="card"><h3>⚠️ Atenção ao orçamento</h3>
+      ${status.slice(0, 3).map(budgetRow).join('')}</section>` : '', 'budget')}
+
+    ${block(6, otherInvoices.length ? `<section class="card"><h3>💳 Faturas a pagar neste mês</h3>
+      ${otherInvoices.map(invoiceItem).join('')}</section>` : '', 'invoices')}
+
+    ${block(6, perf && (perf.income || perf.expense) ? `<button class="card perf-mini" data-go="performance">
+      <span class="perf-mini-ico" aria-hidden="true">${perf.savedPct === null || perf.savedPct < 0 ? '🥀' : '🌱'}</span>
+      <span><small class="muted">Economia do mês</small><strong>${perf.savedPct === null ? 'Sem receitas no mês' : perf.savedPct >= 0 ? `Você guardou <span class="income">${perf.savedPct}%</span> dos ganhos` : `Gastou <span class="expense">${-perf.savedPct}%</span> a mais do que ganhou`}</strong></span>
+      <span class="kpi-go" aria-hidden="true">›</span></button>` : '', 'economy')}
+
     </div>
     </div>`;
 }
@@ -843,6 +857,7 @@ export function viewSettings() {
       ${item('performance', '🏅', 'Meu desempenho', 'Economia, balanço e categorias de cada mês')}
       ${item('goals', '🏆', 'Objetivos', 'Metas de economia com valor e prazo')}
       ${item('bosses', '⚔️', 'Chefões (dívidas)', 'Derrote empréstimos, consignados e faturas atrasadas')}
+      ${item('home-settings', '🧩', 'Quadros do Início', 'Escolha o que aparece na tela inicial')}
       ${item('reminders', '🔔', 'Lembretes', `Contas que vencem em ${state.reminders.days ? `até ${state.reminders.days} dia(s)` : 'no dia'}${state.reminders.notify ? ' · notificações ligadas' : ''}`)}
     </section>
     <section class="card"><h3>Aparência</h3>

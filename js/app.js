@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=72';
-import * as core from './core.js?v=72';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=72';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=72';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=72';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=72';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=72';
-import { load } from './data.js?v=72';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=72';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=72';
+import * as db from './db.js?v=74';
+import * as core from './core.js?v=74';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=74';
+import { exportBackup, importBackup, openHomeSettings, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=74';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=74';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=74';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=74';
+import { load } from './data.js?v=74';
+import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=74';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=74';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -68,6 +68,7 @@ const ACTIONS = {
   'new-debt': () => openDebtForm(),
   'new-goal': () => openGoalForm(),
   reminders: () => openReminders(),
+  'home-settings': () => openHomeSettings(),
   'export-csv': () => openExportCSV(),
   'import-statement': () => $('#statement-file').click(),
   export: () => exportBackup(),
@@ -113,7 +114,7 @@ const VIEW_CLICKS = [
   ['[data-card]', (el) => openCardSheet(el.dataset.card, el.dataset.invoice)],
   ['[data-go]', (el) => {
     if (el.dataset.filterGo) state.filter = el.dataset.filterGo;
-    if (el.dataset.reportGo) state.reportTab = el.dataset.reportGo;
+    if (el.dataset.reportGo) { state.reportTab = el.dataset.reportGo; state.reportType = el.dataset.reportTypeGo || 'expense'; }
     if (el.dataset.go === 'list') state.listMode = el.dataset.modeGo || 'list';
     goTo(el.dataset.go);
   }],
