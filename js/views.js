@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=66';
-import { donut, bars, line } from './charts.js?v=66';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=66';
-import { syncReminderQueue } from './files.js?v=66';
-import { goalMini, viewGoals } from './goals-ui.js?v=66';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=66';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=66';
-import { txRow } from './rows.js?v=66';
+import * as core from './core.js?v=67';
+import { donut, bars, line } from './charts.js?v=67';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=67';
+import { syncReminderQueue } from './files.js?v=67';
+import { goalMini, viewGoals } from './goals-ui.js?v=67';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=67';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=67';
+import { txRow } from './rows.js?v=67';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -15,6 +15,18 @@ const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
 export { render, txRow };
 
 setRenderer(() => renderView());
+
+// Ícones simples de uma cor (seguem a cor do texto), no lugar de emojis
+// coloridos nos botões e nos resumos.
+const SVG = {
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/>',
+  money: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  chart: '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/>',
+  card: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+};
+export const icon = (name) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[name]}</svg>`;
 
 export const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena', cards: 'Cartões de crédito' };
 
@@ -90,7 +102,7 @@ function homeCardGroups(txs) {
     return `
       <details class="card-group home-card-group" data-card-group="${esc(key)}" style="--card-color:${esc(card.color || 'var(--primary)')}"${openCardGroups.has(key) ? ' open' : ''}>
         <summary class="card-group-head"><strong><span class="chev" aria-hidden="true">▸</span> ${esc(card.icon || '💳')} ${esc(card.name)}</strong>
-          <span><small class="muted">${items.length} lanç. · </small><span class="expense">−${core.formatMoney(core.summarize(items).expense)}</span></span></summary>
+          <span><small class="muted">${items.length} lanç. · </small><span class="expense">− ${core.formatMoney(core.summarize(items).expense)}</span></span></summary>
         <div class="tx-list">${core.sortByDateDesc(items).map(txRow).join('')}</div>
       </details>`;
   }).join('');
@@ -142,8 +154,8 @@ export function viewHome() {
       ${kpi('data-go="accounts"', '🏦', 'k-bal', 'Saldo atual', core.formatMoney(current))}
       ${kpi('data-go="list" data-filter-go="income"', '↑', 'k-in', 'Receitas', core.formatMoney(sum.income))}
       ${kpi('data-go="list" data-filter-go="expense"', '↓', 'k-out', 'Despesas', core.formatMoney(sum.expense))}
-      ${state.cards.length ? kpi('data-go="cards"', '💳', 'k-card', 'Cartões de crédito', core.formatMoney(cardsDue))
-    : kpi('data-go="list" data-filter-go="pending"', '⏳', 'k-card', 'A pagar', core.formatMoney(pending.expense))}
+      ${state.cards.length ? kpi('data-go="cards"', '💳', 'k-main', 'Cartões de crédito', core.formatMoney(cardsDue))
+    : kpi('data-go="list" data-filter-go="pending"', '⏳', 'k-out', 'A pagar', core.formatMoney(pending.expense))}
     </section>
     <section class="hero">
       <div class="label">Saldo atual</div>
@@ -305,7 +317,7 @@ export function listResultsHtml() {
           <strong><span class="chev" aria-hidden="true">▸</span> ${esc(card.icon || '💳')} ${esc(card.name)}</strong>
           <span class="tx-c cg-cat" title="${items.length} lançamento(s)">Agrupado no cartão (${items.length})</span>
           <span class="tx-c cg-acct">${card.payAccountId ? esc(accById(card.payAccountId).name) : ''}</span>
-          <span class="cg-total"><small class="muted">${items.length} lanç. · </small><span class="expense">−${core.formatMoney(s.expense)}</span></span></summary>
+          <span class="cg-total"><small class="muted">${items.length} lanç. · </small><span class="expense">− ${core.formatMoney(s.expense)}</span></span></summary>
         <div class="card-group-body">${core.groupByDay(items).map((g) => dayHtml(g, false)).join('')}</div>
       </details>`;
   }).join('');
@@ -320,7 +332,7 @@ export function listResultsHtml() {
     <div class="tx-thead" aria-hidden="true"><span>Situação</span><span>Data</span><span>Descrição</span><span>Categoria</span><span>Conta</span><span>Valor</span></div>`;
   return `
     ${searching ? `<p class="muted small result-info">${txs.length} lançamento(s)${state.query.trim() ? ' em todos os meses' : ''} ·
-      <span class="income">+${core.formatMoney(sum.income)}</span> · <span class="expense">−${core.formatMoney(sum.expense)}</span>${shown.length < txs.length ? ` · mostrando os ${shown.length} mais recentes` : ''}</p>` : ''}
+      <span class="income">+ ${core.formatMoney(sum.income)}</span> · <span class="expense">− ${core.formatMoney(sum.expense)}</span>${shown.length < txs.length ? ` · mostrando os ${shown.length} mais recentes` : ''}</p>` : ''}
     <div class="tx-table">${state.query.trim() ? '' : thead}${body}</div>
     ${shown.length < txs.length ? `<button class="btn secondary" type="button" data-action="list-more">Mostrar mais (faltam ${txs.length - shown.length})</button>` : ''}`;
 }
@@ -351,7 +363,7 @@ export function viewList() {
       ${kpi('data-go="accounts"', '🏦', 'k-bal', 'Saldo atual', core.formatMoney(core.currentBalance(state.accounts, state.transactions)))}
       ${kpi('data-go="list" data-filter-go="income"', '↑', 'k-in', 'Receitas', core.formatMoney(sum.income))}
       ${kpi('data-go="list" data-filter-go="expense"', '↓', 'k-out', 'Despesas', core.formatMoney(sum.expense))}
-      ${kpi('data-go="reports" data-report-go="monthly"', '⚖', 'k-card', 'Balanço mensal', `<span class="${balance < 0 ? 'expense' : ''}">${core.formatMoney(balance)}</span>`)}
+      ${kpi('data-go="reports" data-report-go="monthly"', '⚖', 'k-main', 'Balanço mensal', `<span class="${balance < 0 ? 'expense' : balance > 0 ? 'income' : ''}">${core.formatMoney(balance)}</span>`)}
     </section>
     <div class="search-row">
       <input type="search" id="list-search" placeholder="Buscar em todos os meses…" value="${esc(state.query)}" aria-label="Buscar lançamentos" autocomplete="off">
@@ -541,7 +553,7 @@ export function viewAccounts() {
     <div class="cbox-head">
       <span class="ico" style="background:${a.color || '#5b6cf0'}22">${esc(a.icon)}</span>
       <strong>${esc(a.name)}</strong>
-      <button type="button" class="icon-btn" data-account="${esc(a.id)}" aria-label="Editar ${esc(a.name)}" title="Editar">✏️</button>
+      <button type="button" class="icon-btn" data-account="${esc(a.id)}" aria-label="Editar ${esc(a.name)}" title="Editar">${icon('edit')}</button>
     </div>
     <button type="button" class="cbox-body" data-account="${esc(a.id)}">${lines}</button>
     <div class="cbox-foot">${foot}</div>
@@ -549,14 +561,14 @@ export function viewAccounts() {
   const line = (label, value) => `<span class="cbox-line"><span>${label}</span>${value}</span>`;
   const newBox = (action, label) => `<button type="button" class="card cbox cbox-new" data-action="${action}">
       <span class="cbox-plus" aria-hidden="true">+</span><span>${label}</span></button>`;
-  const side = (label, value, ico, hint = '') => `<div class="card cside"><span class="cside-txt"><small>${label}</small><strong>${value}</strong>${hint}</span>
-    <span class="kpi-ico" aria-hidden="true">${ico}</span></div>`;
+  const side = (label, value, ico, hint = '', cls = 'k-bal') => `<div class="card cside"><span class="cside-txt"><small>${label}</small><strong>${value}</strong>${hint}</span>
+    <span class="kpi-ico ${cls}" aria-hidden="true">${icon(ico)}</span></div>`;
   return `
     <div class="cards-layout">
       <aside class="cards-side">
-        ${side('Saldo atual', core.formatMoney(sumOf(current, cash)), '💲')}
-        ${side('Saldo previsto', `<span class="${sumOf(forecast, cash) < 0 ? 'expense' : ''}">${core.formatMoney(sumOf(forecast, cash))}</span>`, '📅', `<small class="muted">no fim do mês (${endLabel})</small>`)}
-        ${invest.length ? side('Investido', core.formatMoney(inv.balance), '📈', `<small class="${inv.yieldMonth < 0 ? 'expense' : 'income'}">${signed(inv.yieldMonth)} no mês</small>`) : ''}
+        ${side('Saldo atual', core.formatMoney(sumOf(current, cash)), 'money')}
+        ${side('Saldo previsto', `<span class="${sumOf(forecast, cash) < 0 ? 'expense' : ''}">${core.formatMoney(sumOf(forecast, cash))}</span>`, 'calendar', `<small class="muted">no fim do mês (${endLabel})</small>`)}
+        ${invest.length ? side('Investido', core.formatMoney(inv.balance), 'chart', `<small class="${inv.yieldMonth < 0 ? 'expense' : 'income'}">${signed(inv.yieldMonth)} no mês</small>`, 'k-main') : ''}
         ${state.accounts.length > 1 ? '<button class="btn secondary side-btn" data-action="new-transfer">🔁 Transferir entre contas</button>' : ''}
       </aside>
       <div>
@@ -603,7 +615,7 @@ function cardBox(card, closedTab, today) {
     <div class="cbox-head">
       <span class="ico" style="background:${card.color || '#5b6cf0'}22">${esc(card.icon || '💳')}</span>
       <strong>${esc(card.name)}</strong>
-      <button type="button" class="icon-btn" data-edit-card="${esc(card.id)}" aria-label="Editar ${esc(card.name)}" title="Editar cartão">✏️</button>
+      <button type="button" class="icon-btn" data-edit-card="${esc(card.id)}" aria-label="Editar ${esc(card.name)}" title="Editar cartão">${icon('edit')}</button>
     </div>
     <button type="button" class="cbox-body" data-card="${esc(card.id)}" data-invoice="${esc(key)}">
       <span class="cbox-title">${closedTab ? `Fatura de ${esc(core.monthLabel(key).toLowerCase())}` : 'Fatura aberta'}
@@ -638,17 +650,17 @@ export function viewCards() {
     if (usage.limit) { available += usage.available; withLimit += 1; }
   }
   const best = core.bestCardToday(state.cards);
-  const side = (label, value, ico, hint = '') => `<div class="card cside"><span class="cside-txt"><small>${label}</small><strong>${value}</strong>${hint}</span>
-    <span class="kpi-ico" aria-hidden="true">${ico}</span></div>`;
+  const side = (label, value, ico, hint = '', cls = 'k-bal') => `<div class="card cside"><span class="cside-txt"><small>${label}</small><strong>${value}</strong>${hint}</span>
+    <span class="kpi-ico ${cls}" aria-hidden="true">${icon(ico)}</span></div>`;
   return `
     <div class="cards-top">
       <div class="segmented cards-tabs">${tab('open', 'Faturas abertas')}${tab('closed', 'Faturas fechadas')}</div>
     </div>
     <div class="cards-layout">
       <aside class="cards-side">
-        ${best ? side('O melhor cartão para comprar hoje é', esc(best.card.name), '💳', `<small class="muted">${best.days} dias até pagar · vence ${core.formatDate(best.due).slice(0, 5)}</small>`) : ''}
-        ${withLimit ? side('Limite disponível', core.formatMoney(available), '💲') : ''}
-        ${state.cards.length ? side(closedTab ? 'Total a pagar' : 'Valor total', core.formatMoney(total), '🧾') : ''}
+        ${best ? side('O melhor cartão para comprar hoje é', esc(best.card.name), 'card', `<small class="muted">${best.days} dias até pagar · vence ${core.formatDate(best.due).slice(0, 5)}</small>`, 'k-main') : ''}
+        ${withLimit ? side('Limite disponível', core.formatMoney(available), 'money') : ''}
+        ${state.cards.length ? side(closedTab ? 'Total a pagar' : 'Valor total', core.formatMoney(total), 'receipt', '', 'k-out') : ''}
       </aside>
       <div class="cards-grid">
         <button type="button" class="card cbox cbox-new" data-action="new-card">

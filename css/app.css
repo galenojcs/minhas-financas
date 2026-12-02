@@ -5,7 +5,7 @@
   --text: #16203a;
   --muted: #5d6680;
   --line: #dde2ee;
-  --primary: #1f3a8a;
+  --primary: #3550d6; /* mesmo tom do escuro (#6f8cff), mais fechado: 6,8:1 no branco */
   --primary-ink: #ffffff;
   --income: #17784d; /* contraste 5:1 no branco (#1d8a5a ficava em 4,3) */
   --on-color: #ffffff; /* texto sobre botão verde/vermelho cheio */
@@ -121,7 +121,7 @@ main {
 .card > .card-head > h3 { margin: 0; padding: 0; border: 0; }
 
 .hero {
-  background: var(--primary); color: var(--primary-ink);
+  background: var(--hero-bg); color: #fff;
   border-radius: var(--radius); padding: 18px 18px 16px; margin-bottom: 14px;
 }
 .hero .label { opacity: .85; font-size: .85rem; }
@@ -988,7 +988,6 @@ button.sync-banner { cursor: pointer; }
   .k-bal { background: #3b82f6; }
   .k-in { background: var(--income); }
   .k-out { background: var(--expense); }
-  .k-card { background: #0f9f8f; }
   .kpi-txt { flex: 1; min-width: 0; }
   .kpi-txt small { display: block; color: var(--muted); font-size: .82rem; }
   .kpi-txt strong { display: block; font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1170,7 +1169,6 @@ button.sync-banner { cursor: pointer; }
 
 /* Contas: mesmo desenho da aba Cartões. */
 #view[data-view="accounts"] .cards-grid { margin-bottom: 4px; }
-.cside .kpi-ico { background: var(--primary); }
 .cbox-line small { font-size: .72rem; }
 .side-btn { margin: 0; }
 @media (min-width: 1024px) {
@@ -1210,3 +1208,24 @@ main { padding-top: 12px; }
 /* Itens dentro de um quadro também ganham um pouco mais de ar. */
 .budget-row { padding: 12px 0; }
 .card .tx-list.flat { margin: 0 -18px -18px; }
+
+/* ---- Cores (vistoria) ----------------------------------------------------
+   Quadro de saldo em degradê suave (antes era a cor principal chapada) e
+   ícones dos resumos com a mesma regra em todo o app:
+   saldo = azul, receitas = verde, despesas = vermelho, resto = cor principal. */
+:root { --hero-bg: linear-gradient(135deg, #3550d6, #26389e); }
+:root[data-theme="dark"] { --hero-bg: linear-gradient(135deg, #2c3f8f, #1c2a63); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --hero-bg: linear-gradient(135deg, #2c3f8f, #1c2a63); } }
+.kpi-ico { color: #fff; }
+.k-bal, .cside .k-bal { background: #3b82f6; }
+.k-in, .cside .k-in { background: var(--income); }
+.k-out, .cside .k-out { background: var(--expense); }
+.k-main, .cside .k-main { background: var(--primary); }
+.kpi-ico.k-in, .kpi-ico.k-out, .kpi-ico.k-main { color: var(--on-color); }
+.kpi-ico.k-main { color: var(--primary-ink); }
+.kpi-txt strong .income { color: var(--income); }
+.kpi-txt strong .expense { color: var(--expense); }
+svg.i { width: 18px; height: 18px; display: block; }
+.cside .kpi-ico svg.i { width: 20px; height: 20px; }
+.cbox-head .icon-btn { color: var(--muted); display: grid; place-items: center; }
+.cbox-head .icon-btn:hover { color: var(--primary); }

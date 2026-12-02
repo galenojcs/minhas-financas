@@ -46,7 +46,7 @@ test('parseAmount entende os formatos brasileiros', () => {
 
 test('formatMoney usa real com vírgula', () => {
   eq(core.formatMoney(123456).replace(/\s/g, ' '), 'R$ 1.234,56');
-  eq(core.formatMoney(-500).replace(/\s/g, ' '), '-R$ 5,00');
+  eq(core.formatMoney(-500).replace(/\s/g, ' '), '− R$ 5,00');
 });
 
 test('splitInstallments joga os centavos na 1ª parcela', () => {

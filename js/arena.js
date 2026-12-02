@@ -1,12 +1,12 @@
 // Arena: o herói e os chefões (dívidas).
-import * as db from './db.js?v=66';
-import * as core from './core.js?v=66';
-import * as art from './bosses-art.js?v=66';
-import * as hero from './hero.js?v=66';
-import * as heroArt from './hero-art.js?v=66';
-import { openTransactionForm, togglePaid } from './forms.js?v=66';
-import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=66';
-import { txRow } from './rows.js?v=66';
+import * as db from './db.js?v=67';
+import * as core from './core.js?v=67';
+import * as art from './bosses-art.js?v=67';
+import * as hero from './hero.js?v=67';
+import * as heroArt from './hero-art.js?v=67';
+import { openTransactionForm, togglePaid } from './forms.js?v=67';
+import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=67';
+import { txRow } from './rows.js?v=67';
 
 // ---- Herói --------------------------------------------------------------
 
@@ -134,7 +134,7 @@ export function checkBossAttacks() {
   const names = [...new Set(attacks.map((t) => state.debts.find((d) => d.id === t.debtId)?.name).filter(Boolean))];
   setTimeout(() => {
     $('#hero-panel')?.classList.add('hurt');
-    toast(`💥 ${names.length === 1 ? names[0] : `${names.length} chefões`} atacou: −${core.formatMoney(total)} da vida do herói`);
+    toast(`💥 ${names.length === 1 ? names[0] : `${names.length} chefões`} atacou: − ${core.formatMoney(total)} da vida do herói`);
   }, 300);
 }
 
@@ -552,12 +552,12 @@ export function afterHit(debt, before, damage, { critical = false, reopen = fals
     fig.classList.add(critical ? 'crit' : 'hit');
     const dmg = document.createElement('span');
     dmg.className = `dmg ${critical ? 'crit' : ''}`;
-    dmg.textContent = `−${core.formatMoney(damage)}`;
+    dmg.textContent = `− ${core.formatMoney(damage)}`;
     fig.appendChild(dmg);
     if (critical) fig.insertAdjacentHTML('beforeend', '<span class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>');
   }
   const phaseChanged = before && before.phase.key !== after.phase.key;
-  toast(`${critical ? '💥 Golpe crítico!' : '⚔️ Golpe!'} −${core.formatMoney(damage)}${phaseChanged ? ' · o chefão está enfraquecendo!' : ''}`);
+  toast(`${critical ? '💥 Golpe crítico!' : '⚔️ Golpe!'} − ${core.formatMoney(damage)}${phaseChanged ? ' · o chefão está enfraquecendo!' : ''}`);
 }
 
 export function confetti(n = 28) {
@@ -616,7 +616,7 @@ export function openCriticalHit(debt) {
     const paid = core.parseAmount($('#c-amount').value);
     const n = Math.min(pending.length, Math.max(0, parseInt($('#c-count').value, 10) || 0));
     const removed = pending.slice(pending.length - n).reduce((t, x) => t + x.amount, 0);
-    $('#c-preview').innerHTML = n ? `<small>Dano no chefão</small><strong class="expense">−${core.formatMoney(removed)}</strong>
+    $('#c-preview').innerHTML = n ? `<small>Dano no chefão</small><strong class="expense">− ${core.formatMoney(removed)}</strong>
       <small>${Number.isFinite(paid) && paid > 0 && removed > paid ? `você economiza ${core.formatMoney(removed - paid)} de juros · ` : ''}derrota ${n} ${n === 1 ? 'mês' : 'meses'} antes</small>` : '';
   };
   $('#c-amount').addEventListener('input', () => {

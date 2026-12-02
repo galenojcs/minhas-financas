@@ -32,8 +32,10 @@ export function uid() {
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
+// Negativo sai como "− R$ 5,00" (sinal de menos e espaço), igual às linhas.
 export function formatMoney(cents) {
-  return money.format((cents || 0) / 100);
+  const v = (cents || 0) / 100;
+  return v < 0 ? `− ${money.format(-v)}` : money.format(v);
 }
 
 // Aceita "1.234,56", "1234,56", "1234.56", "R$ 12" e devolve centavos.

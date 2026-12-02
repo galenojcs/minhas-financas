@@ -1,9 +1,9 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=66';
-import * as core from './core.js?v=66';
-import * as statement from './statement.js?v=66';
-import { load } from './data.js?v=66';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=66';
+import * as db from './db.js?v=67';
+import * as core from './core.js?v=67';
+import * as statement from './statement.js?v=67';
+import { load } from './data.js?v=67';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=67';
 
 export async function exportBackup() {
   const data = await db.exportAll();
@@ -98,7 +98,7 @@ export function openImportPreview(fileName, format, items, skipped = 0) {
     const inc = sel.filter((r) => r.type === 'income').reduce((s, r) => s + r.value, 0);
     const exp = sel.filter((r) => r.type === 'expense').reduce((s, r) => s + r.value, 0);
     $('#imp-summary').innerHTML = `<strong>${sel.length} de ${rows.length} selecionado(s)</strong>
-      <span class="small"><span class="income">+${core.formatMoney(inc)}</span> · <span class="expense">−${core.formatMoney(exp)}</span></span>`;
+      <span class="small"><span class="income">+ ${core.formatMoney(inc)}</span> · <span class="expense">− ${core.formatMoney(exp)}</span></span>`;
     $('#imp-go').disabled = !sel.length;
     $('#imp-go').textContent = sel.length ? `Importar ${sel.length} lançamento(s)` : 'Nada selecionado';
   }

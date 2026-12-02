@@ -1,5 +1,5 @@
 // Gráficos simples em SVG, sem bibliotecas externas (funcionam offline).
-import { formatMoney } from './core.js?v=66';
+import { formatMoney } from './core.js?v=67';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -10,7 +10,9 @@ export function donut(rows, size = 132) {
   const r = size / 2 - 12;
   const c = 2 * Math.PI * r;
   // No máximo 5 fatias; o resto vira "Outras".
-  const top = rows.slice(0, 5);
+  // Cores por posição, sem verde (receita) nem vermelho (despesa).
+  const PALETTE = ['#5b7cfa', '#a77bf3', '#f2a93b', '#3fb5d6', '#e879c9'];
+  const top = rows.slice(0, 5).map((row, i) => ({ ...row, color: PALETTE[i] }));
   const rest = rows.slice(5).reduce((s, x) => s + x.total, 0);
   if (rest) top.push({ name: 'Outras', color: '#8a8f98', total: rest, icon: '…' });
 
