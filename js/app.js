@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=69';
-import * as core from './core.js?v=69';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=69';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=69';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=69';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=69';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=69';
-import { load } from './data.js?v=69';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=69';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=69';
+import * as db from './db.js?v=71';
+import * as core from './core.js?v=71';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=71';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=71';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=71';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=71';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=71';
+import { load } from './data.js?v=71';
+import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=71';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=71';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -61,7 +61,8 @@ const ACTIONS = {
   'plan-edit': () => openPlanWizard(state.month),
   'plan-copy': () => copyPreviousPlan(),
   'plan-delete': deletePlan,
-  categories: () => openCategories(),
+  categories: () => goTo('categories'),
+  'new-category': () => openCategoryForm(null, state.catType || 'expense'),
   hero: () => openHeroSheet(),
   'new-debt': () => openDebtForm(),
   'new-goal': () => openGoalForm(),
@@ -96,6 +97,18 @@ const VIEW_CLICKS = [
   }],
   ['[data-add-account]', (el) => openTransactionForm(null, { type: 'expense', accountId: el.dataset.addAccount })],
   ['[data-cards-tab]', (el) => { state.cardsTab = el.dataset.cardsTab; render(); }],
+  ['[data-cat-type]', (el) => { state.catType = el.dataset.catType; render(); }],
+  ['[data-edit-cat]', (el) => openCategoryForm(state.categories.find((c) => c.id === el.dataset.editCat))],
+  ['[data-del-cat]', (el) => deleteCategory(el.dataset.delCat)],
+  ['[data-cat-add]', (el) => {
+    const cat = state.categories.find((c) => c.id === el.dataset.catAdd);
+    openTransactionForm(null, { type: cat.type, categoryId: cat.id });
+  }],
+  ['[data-cat-go]', (el) => {
+    Object.assign(state, { listMode: 'list', filter: 'all', query: '' });
+    state.listFilter = { source: '', category: el.dataset.catGo, status: '', tag: '' };
+    goTo('list');
+  }],
   ['[data-card]', (el) => openCardSheet(el.dataset.card, el.dataset.invoice)],
   ['[data-go]', (el) => {
     if (el.dataset.filterGo) state.filter = el.dataset.filterGo;

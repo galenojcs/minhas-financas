@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=69';
-import { donut, bars, line } from './charts.js?v=69';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=69';
-import { syncReminderQueue } from './files.js?v=69';
-import { goalMini, viewGoals } from './goals-ui.js?v=69';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=69';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=69';
-import { txRow } from './rows.js?v=69';
+import * as core from './core.js?v=71';
+import { donut, bars, line } from './charts.js?v=71';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=71';
+import { syncReminderQueue } from './files.js?v=71';
+import { goalMini, viewGoals } from './goals-ui.js?v=71';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=71';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=71';
+import { txRow } from './rows.js?v=71';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -25,10 +25,13 @@ const SVG = {
   chart: '<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/>',
   card: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  list: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
 };
 export const icon = (name) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[name]}</svg>`;
 
-export const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena', cards: 'Cartões de crédito' };
+export const TITLES = { settings: 'Ajustes', goals: 'Objetivos', bosses: 'Arena', cards: 'Cartões de crédito', categories: 'Categorias' };
 
 // Desenha a tela atual (registrada no ui.js: os outros módulos chamam ui.render).
 function renderView() {
@@ -38,7 +41,7 @@ function renderView() {
   $('#next-month').style.visibility = monthNav ? '' : 'hidden';
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.view === state.view));
-  const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, cards: viewCards, reports: viewReports, goals: viewGoals, bosses: viewBosses };
+  const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, cards: viewCards, reports: viewReports, goals: viewGoals, bosses: viewBosses, categories: viewCategories };
   // Durante o desenho os dados não mudam: as faturas são calculadas uma vez.
   core.withCache(() => {
     $('#view').dataset.view = state.view; // o CSS alarga o Início no computador
@@ -600,6 +603,36 @@ export function viewAccounts() {
     </div>`;
 }
 
+// ---- Categorias -----------------------------------------------------------
+// Tabela por tipo (despesas ou receitas): nome, ícone, cor e ações.
+export function viewCategories() {
+  const type = state.catType || 'expense';
+  const cats = state.categories.filter((c) => c.type === type)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const tab = (v, label) => `<button type="button" data-cat-type="${v}" class="${type === v ? `on ${v}-on` : ''}" aria-pressed="${type === v}">${label}</button>`;
+  const act = (attr, ico, label, cls = '') => `<button type="button" class="icon-btn ${cls}" ${attr} aria-label="${label}" title="${label}">${icon(ico)}</button>`;
+  const rows = cats.map((c) => `<div class="cat-row">
+      <span class="cat-name">${esc(c.name)}</span>
+      <span class="cat-ico" aria-hidden="true">${esc(c.icon)}</span>
+      <span class="cat-color"><span class="dot" style="background:${core.safeColor(c.color)}"></span></span>
+      <span class="cat-actions">
+        ${act(`data-cat-go="${esc(c.id)}"`, 'list', `Ver lançamentos de ${esc(c.name)}`)}
+        ${act(`data-edit-cat="${esc(c.id)}"`, 'edit', `Editar ${esc(c.name)}`)}
+        ${act(`data-del-cat="${esc(c.id)}"`, 'trash', `Remover ${esc(c.name)}`)}
+        ${act(`data-cat-add="${esc(c.id)}"`, 'plus', `Novo lançamento em ${esc(c.name)}`, `cat-add ${type}`)}
+      </span></div>`).join('');
+  return `
+    <div class="cat-top">
+      <div class="segmented cat-tabs">${tab('expense', 'Despesas')}${tab('income', 'Receitas')}</div>
+      <button type="button" class="btn cat-new" data-action="new-category">${icon('plus')} Nova<span class="cat-new-more"> categoria</span></button>
+    </div>
+    <section class="card cat-table">
+      <div class="cat-row cat-head" aria-hidden="true"><span>Nome</span><span>Ícone</span><span>Cor</span><span>Ações</span></div>
+      ${rows || emptyState('🏷️', `Nenhuma categoria de ${type === 'income' ? 'receita' : 'despesa'}.`)}
+      ${cats.length ? `<div class="cat-foot">${cats.length} ${cats.length === 1 ? 'categoria' : 'categorias'}</div>` : ''}
+    </section>`;
+}
+
 // ---- Cartões de crédito -------------------------------------------------
 // Aba própria: um quadro por cartão (fatura aberta ou a última fechada),
 // o quadro "Novo cartão" e, ao lado, melhor cartão, limite e total.
@@ -746,7 +779,7 @@ export function viewSettings() {
     <span class="e">${emoji}</span><div>${title}<small>${sub}</small></div><span class="muted">›</span></button>`;
   return `
     <section class="card">
-      ${item('categories', '🏷️', 'Categorias', 'Criar ou remover categorias')}
+      ${item('categories', '🏷️', 'Categorias', 'Criar, editar ou remover categorias')}
       ${item('plan-edit', '🎯', 'Planejamento do mês', 'Renda, meta de economia e limites por categoria')}
       ${item('reports', '📊', 'Relatórios', 'Por categoria, por dia, mensal e por tag')}
       ${item('goals', '🏆', 'Objetivos', 'Metas de economia com valor e prazo')}
