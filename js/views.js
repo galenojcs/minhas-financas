@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=68';
-import { donut, bars, line } from './charts.js?v=68';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=68';
-import { syncReminderQueue } from './files.js?v=68';
-import { goalMini, viewGoals } from './goals-ui.js?v=68';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=68';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=68';
-import { txRow } from './rows.js?v=68';
+import * as core from './core.js?v=69';
+import { donut, bars, line } from './charts.js?v=69';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=69';
+import { syncReminderQueue } from './files.js?v=69';
+import { goalMini, viewGoals } from './goals-ui.js?v=69';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=69';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=69';
+import { txRow } from './rows.js?v=69';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -137,7 +137,10 @@ export function viewHome() {
   const recentCards = homeCardGroups(txs);
   const endLabel = core.formatDate(core.monthEnd(state.month)).slice(0, 5);
   const today = core.todayISO();
-  const bills = core.upcomingBills(state.transactions, state.cards, today, state.reminders.days);
+  // Contas a vencer do mês escolhido: só o que vence (ou venceu) dentro dele.
+  const monthLast = core.monthEnd(state.month);
+  const bills = core.upcomingBills(state.transactions, state.cards, today, Math.max(0, core.daysBetween(today, monthLast)))
+    .filter((b) => core.monthKey(b.date) === state.month);
   const lateCount = bills.filter((b) => b.overdue).length;
   const billTx = bills.filter((b) => b.kind === 'tx').slice(0, 6);
   const billInv = bills.filter((b) => b.kind === 'invoice');
@@ -201,7 +204,7 @@ export function viewHome() {
 
     ${block(4, bills.length ? `<section class="card"><div class="card-head"><h3>🔔 Contas a vencer</h3>
       <button class="chip" data-go="list" data-mode-go="calendar">Calendário</button></div>
-      <p class="muted small" style="margin:-4px 0 8px">${lateCount ? `<span class="expense">${lateCount} vencida(s)</span> · ` : ''}pendentes até ${core.formatDate(core.addDaysISO(today, state.reminders.days))}</p>
+      <p class="muted small" style="margin:-4px 0 8px">${lateCount ? `<span class="expense">${lateCount} vencida(s)</span> · ` : ''}pendentes em ${esc(core.monthLabel(state.month).toLowerCase())}</p>
       ${billInv.map((b) => invoiceItem(b.invoice)).join('')}
       ${billTx.length ? `<div class="tx-list flat">${billTx.map((b) => txRow(b.tx)).join('')}</div>` : ''}
       ${bills.length - billInv.length > billTx.length ? `<p class="muted small" style="margin:8px 0 0">e mais ${bills.length - billInv.length - billTx.length} no calendário.</p>` : ''}</section>` : '')}
