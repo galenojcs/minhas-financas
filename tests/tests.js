@@ -103,9 +103,10 @@ test('saldo atual conta só o pago e não conta compra no cartão', () => {
 
 const card = { id: 'c', name: 'Roxo', closingDay: 5, dueDay: 12, payAccountId: 'a' };
 
-test('compra no dia do fechamento vai para a fatura seguinte', () => {
+test('compra no dia do fechamento entra na fatura que fecha nesse dia', () => {
   eq(core.invoiceKeyFor(card, '2026-03-04'), '2026-03');
-  eq(core.invoiceKeyFor(card, '2026-03-05'), '2026-04');
+  eq(core.invoiceKeyFor(card, '2026-03-05'), '2026-03');
+  eq(core.invoiceKeyFor(card, '2026-03-06'), '2026-04');
   eq(core.invoiceDates(card, '2026-03').due, '2026-03-12');
   eq(core.invoiceDates({ closingDay: 25, dueDay: 5 }, '2026-03').due, '2026-04-05', 'vence no mês seguinte');
   eq(core.invoiceDates({ closingDay: 31, dueDay: 10 }, '2026-02').closing, '2026-02-28', 'dia 31 em fevereiro');

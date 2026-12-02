@@ -405,7 +405,8 @@ export const isLate = (dateISO, today = todayISO()) => nextBusinessDay(dateISO) 
 // ---- Cartões de crédito -------------------------------------------------
 // card: { id, name, icon, color, limit, closingDay, dueDay, payAccountId }
 // A fatura é identificada pelo mês em que FECHA ("2026-12" = fecha em dez/2026).
-// Compra feita no dia do fechamento ou depois entra na fatura seguinte.
+// Compra feita até o dia do fechamento (inclusive) entra nessa fatura;
+// a partir do dia seguinte, na próxima.
 
 function dayInMonth(key, day) {
   const last = Number(monthEnd(key).slice(8));
@@ -414,7 +415,7 @@ function dayInMonth(key, day) {
 
 export function invoiceKeyFor(card, dateISO) {
   const key = monthKey(dateISO);
-  return dateISO >= dayInMonth(key, card.closingDay) ? shiftMonth(key, 1) : key;
+  return dateISO > dayInMonth(key, card.closingDay) ? shiftMonth(key, 1) : key;
 }
 
 // due: vencimento · payBy: último dia para pagar sem atraso (próximo dia útil).
@@ -503,7 +504,7 @@ function buildCardInvoices(card, transactions, today, extraKeys = []) {
     const financed = payments.some((p) => p.financed);
     const scheduled = payments.some((p) => !p.paid);
     let status;
-    if (today < closing) status = 'open';
+    if (today <= closing) status = 'open';
     else if (remaining === 0) status = !total ? 'empty' : financed ? 'financed' : scheduled ? 'scheduled' : 'paid';
     else status = today > payBy ? 'overdue' : 'closed';
     result.set(key, {

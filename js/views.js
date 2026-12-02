@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=76';
-import { donut, bars, line } from './charts.js?v=76';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=76';
-import { syncReminderQueue } from './files.js?v=76';
-import { goalMini, viewGoals } from './goals-ui.js?v=76';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=76';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=76';
-import { txRow } from './rows.js?v=76';
+import * as core from './core.js?v=77';
+import { donut, bars, line } from './charts.js?v=77';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=77';
+import { syncReminderQueue } from './files.js?v=77';
+import { goalMini, viewGoals } from './goals-ui.js?v=77';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=77';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=77';
+import { txRow } from './rows.js?v=77';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -78,7 +78,7 @@ function homeCardsSection(today) {
     const level = usage.ratio >= 1 ? 'over' : usage.ratio >= 0.8 ? 'warn' : 'ok';
     const when = closedTab
       ? `Fatura de ${esc(core.monthLabel(key).toLowerCase())} · vence ${core.formatDate(inv.due)}`
-      : `${inv.closing <= today ? 'Fechou' : 'Fecha'} em ${core.formatDate(inv.closing)} · vence ${core.formatDate(inv.due).slice(0, 5)}`;
+      : `${inv.closing < today ? 'Fechou' : 'Fecha'} em ${core.formatDate(inv.closing)} · vence ${core.formatDate(inv.due).slice(0, 5)}`;
     const paidOff = covered && !inv.remaining && inv.total;
     return `<button type="button" class="ccard-row" data-card="${esc(card.id)}" data-invoice="${esc(key)}">
       <span class="ico" style="background:${card.color || '#5b6cf0'}22">${esc(card.icon)}</span>

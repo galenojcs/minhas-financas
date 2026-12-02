@@ -1,12 +1,12 @@
 // Arena: o herói e os chefões (dívidas).
-import * as db from './db.js?v=76';
-import * as core from './core.js?v=76';
-import * as art from './bosses-art.js?v=76';
-import * as hero from './hero.js?v=76';
-import * as heroArt from './hero-art.js?v=76';
-import { openTransactionForm, togglePaid } from './forms.js?v=76';
-import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=76';
-import { txRow } from './rows.js?v=76';
+import * as db from './db.js?v=77';
+import * as core from './core.js?v=77';
+import * as art from './bosses-art.js?v=77';
+import * as hero from './hero.js?v=77';
+import * as heroArt from './hero-art.js?v=77';
+import { openTransactionForm, togglePaid } from './forms.js?v=77';
+import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=77';
+import { txRow } from './rows.js?v=77';
 
 // ---- Herói --------------------------------------------------------------
 
