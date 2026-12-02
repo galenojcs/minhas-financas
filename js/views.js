@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=62';
-import { donut, bars, line } from './charts.js?v=62';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=62';
-import { syncReminderQueue } from './files.js?v=62';
-import { goalMini, viewGoals } from './goals-ui.js?v=62';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=62';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=62';
-import { txRow } from './rows.js?v=62';
+import * as core from './core.js?v=63';
+import { donut, bars, line } from './charts.js?v=63';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=63';
+import { syncReminderQueue } from './files.js?v=63';
+import { goalMini, viewGoals } from './goals-ui.js?v=63';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=63';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=63';
+import { txRow } from './rows.js?v=63';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -120,6 +120,11 @@ function homeCardGroups(txs) {
   }).join('');
 }
 
+// Cartão de resumo do topo (só no computador: Início e Lançamentos).
+const kpi = (attrs, ico, cls, label, value) => `<button class="card kpi" ${attrs}>
+    <span class="kpi-ico ${cls}" aria-hidden="true">${ico}</span>
+    <span class="kpi-txt"><small>${label}</small><strong>${value}</strong></span><span class="kpi-go" aria-hidden="true">›</span></button>`;
+
 export function viewHome() {
   const txs = monthTx();
   const sum = core.summarize(txs);
@@ -155,9 +160,6 @@ export function viewHome() {
   // Cada bloco tem a ordem do celular (uma coluna); no computador os blocos
   // se dividem em duas colunas (veja .home-cols no CSS).
   const block = (order, html) => (html ? `<div class="home-block" style="order:${order}">${html}</div>` : '');
-  const kpi = (attrs, ico, cls, label, value) => `<button class="card kpi" ${attrs}>
-    <span class="kpi-ico ${cls}" aria-hidden="true">${ico}</span>
-    <span class="kpi-txt"><small>${label}</small><strong>${value}</strong></span><span class="kpi-go" aria-hidden="true">›</span></button>`;
 
   return `${syncBanner()}
     <section class="kpis" aria-label="Resumo do mês">
@@ -322,18 +324,28 @@ export function listResultsHtml() {
     const s = core.summarize(items);
     return `
       <details class="card-group" data-card-group="${esc(id)}" style="--card-color:${esc(card.color || 'var(--primary)')}"${openCardGroups.has(id) ? ' open' : ''}>
-        <summary class="card-group-head"><strong><span class="chev" aria-hidden="true">▸</span> ${esc(card.icon || '💳')} ${esc(card.name)}</strong>
-          <span><small class="muted">${items.length} lanç. · </small><span class="expense">−${core.formatMoney(s.expense)}</span></span></summary>
+        <summary class="card-group-head"><span class="tx-c cg-mark" aria-hidden="true">💳</span>
+          <span class="tx-c cg-date">${core.formatDate(core.sortByDateDesc(items)[0].date)}</span>
+          <strong><span class="chev" aria-hidden="true">▸</span> ${esc(card.icon || '💳')} ${esc(card.name)}</strong>
+          <span class="tx-c cg-cat" title="${items.length} lançamento(s)">Agrupado no cartão (${items.length})</span>
+          <span class="tx-c cg-acct">${card.payAccountId ? esc(accById(card.payAccountId).name) : ''}</span>
+          <span class="cg-total"><small class="muted">${items.length} lanç. · </small><span class="expense">−${core.formatMoney(s.expense)}</span></span></summary>
         <div class="card-group-body">${core.groupByDay(items).map((g) => dayHtml(g, false)).join('')}</div>
       </details>`;
   }).join('');
   const groups = core.groupByDay(dayTxs);
   const body = shown.length ? cardBlocks + groups.map((g) => dayHtml(g)).join('')
     : emptyState('📭', searching ? 'Nada encontrado.' : 'Nenhum lançamento neste mês.');
+  // No computador a lista vira tabela: mês no topo e nomes das colunas.
+  const thead = `<div class="tx-tbar">
+      <button type="button" class="icon-btn" data-action="month-prev" aria-label="Mês anterior">‹</button>
+      <span class="tx-tbar-month">${core.monthLabel(state.month)}</span>
+      <button type="button" class="icon-btn" data-action="month-next" aria-label="Próximo mês">›</button></div>
+    <div class="tx-thead" aria-hidden="true"><span>Situação</span><span>Data</span><span>Descrição</span><span>Categoria</span><span>Conta</span><span>Valor</span></div>`;
   return `
     ${searching ? `<p class="muted small result-info">${txs.length} lançamento(s)${state.query.trim() ? ' em todos os meses' : ''} ·
       <span class="income">+${core.formatMoney(sum.income)}</span> · <span class="expense">−${core.formatMoney(sum.expense)}</span>${shown.length < txs.length ? ` · mostrando os ${shown.length} mais recentes` : ''}</p>` : ''}
-    ${body}
+    <div class="tx-table">${state.query.trim() ? '' : thead}${body}</div>
     ${shown.length < txs.length ? `<button class="btn secondary" type="button" data-action="list-more">Mostrar mais (faltam ${txs.length - shown.length})</button>` : ''}`;
 }
 
@@ -356,7 +368,15 @@ export function viewList() {
   const cardSelect = filter === 'card' && state.cards.length > 1
     ? `<label class="pick"><span>Cartão</span><select id="list-card" aria-label="Cartão">${opt('', 'Todos', selectedCard())}
         ${state.cards.map((c) => opt(c.id, esc(c.name), selectedCard())).join('')}</select></label>` : '';
+  const sum = core.summarize(monthTx());
+  const balance = sum.income - sum.expense;
   return `
+    <section class="kpis" aria-label="Resumo do mês">
+      ${kpi('data-go="accounts"', '🏦', 'k-bal', 'Saldo atual', core.formatMoney(core.currentBalance(state.accounts, state.transactions)))}
+      ${kpi('data-go="list" data-filter-go="income"', '↑', 'k-in', 'Receitas', core.formatMoney(sum.income))}
+      ${kpi('data-go="list" data-filter-go="expense"', '↓', 'k-out', 'Despesas', core.formatMoney(sum.expense))}
+      ${kpi('data-go="reports" data-report-go="monthly"', '⚖', 'k-card', 'Balanço mensal', `<span class="${balance < 0 ? 'expense' : ''}">${core.formatMoney(balance)}</span>`)}
+    </section>
     <div class="search-row">
       <input type="search" id="list-search" placeholder="Buscar em todos os meses…" value="${esc(state.query)}" aria-label="Buscar lançamentos" autocomplete="off">
       <button type="button" class="icon-btn mode-btn" data-list-mode="calendar" aria-label="Ver calendário" title="Ver calendário">📅</button>

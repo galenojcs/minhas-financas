@@ -1049,3 +1049,67 @@ button.sync-banner { cursor: pointer; }
   margin: 14px 0 10px; font-weight: 700;
 }
 .arena-home .boss-list { margin-bottom: 0; }
+
+/* Lançamentos no computador: resumos no topo e a lista vira tabela.
+   No celular as colunas extras (.tx-c), o mês e o cabeçalho ficam ocultos. */
+.tx-c, .tx-tbar, .tx-thead { display: none; }
+@media (min-width: 1024px) {
+  #view[data-view="list"] { max-width: 1120px; padding-inline: 28px; }
+  #view[data-view="list"] .kpis .card { margin: 0; }
+  #view[data-view="list"] .kpis .kpi-txt strong .expense { color: var(--expense); }
+  .tx-table {
+    --tx-cols: 112px minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.2fr) 140px;
+    background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+  }
+  .tx-tbar { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 14px; }
+  .tx-tbar-month {
+    padding: 6px 18px; border: 1.5px solid var(--primary); border-radius: 999px;
+    color: var(--primary); font-weight: 650; font-size: .9rem;
+  }
+  .tx-thead, .tx-table .tx-main, .tx-table .card-group-head {
+    display: grid; grid-template-columns: 56px var(--tx-cols); align-items: center; gap: 0 14px;
+  }
+  .tx-thead {
+    padding: 12px 16px 12px 8px; background: var(--surface-2);
+    font-size: .78rem; font-weight: 650; color: var(--muted);
+  }
+  .tx-thead span:first-child { text-align: center; }
+  .tx-thead span:last-child, .tx-table .amt, .tx-table .cg-total { text-align: right; }
+  .tx-table .day { margin: 0; border-bottom: 1px solid var(--line); }
+  .tx-table .day-head { display: none; }
+  .tx-table .tx-list { box-shadow: none; border-radius: 0; background: none; }
+  .tx-table .tx { position: relative; }
+  .tx-table .tx:hover { background: var(--surface-2); }
+  /* A bolinha de pago/pendente fica na 1ª coluna (Situação). */
+  .tx-table .tx-main { padding: 10px 16px 10px 8px; grid-template-columns: 56px var(--tx-cols); }
+  .tx-table .tx .pay-btn { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); margin: 0; z-index: 1; }
+  .tx-table .tx-main .ico, .tx-table .info > span, .tx-table .cg-total small { display: none; }
+  .tx-table .tx-c { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .88rem; }
+  .tx-table .tx-date { grid-column: 2; grid-row: 1; color: var(--muted); }
+  .tx-table .tx-date b { font-size: .72rem; }
+  .tx-table .info { grid-column: 3; grid-row: 1; }
+  .tx-table .info strong { font-weight: 550; font-size: .9rem; }
+  .tx-table .tx-cat { grid-column: 4; grid-row: 1; }
+  .tx-table .tx-cat i {
+    display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 8px;
+    border-radius: 50%; font-style: normal; font-size: .85rem; vertical-align: middle;
+  }
+  .tx-table .tx-acct { grid-column: 5; grid-row: 1; color: var(--muted); }
+  .tx-table .amt { grid-column: 6; grid-row: 1; font-size: .9rem; }
+  .tx-table .day-balance { text-align: center; padding: 4px 0 12px; }
+  .tx-table .day-balance {
+    display: table; margin: 2px auto 12px; padding: 6px 14px; border-radius: 999px;
+    background: var(--surface-2); font-size: .76rem;
+  }
+  /* Bloco de cartão: uma linha da tabela, que abre ao clicar. */
+  .tx-table .card-group { margin: 0; border-radius: 0; box-shadow: none; background: none; border-bottom: 1px solid var(--line); }
+  .tx-table .card-group-head { padding: 12px 16px 12px 8px; font-size: .9rem; }
+  .tx-table .card-group-head:hover { background: var(--surface-2); }
+  .tx-table .cg-mark { text-align: center; }
+  .tx-table .cg-date, .tx-table .cg-acct { color: var(--muted); }
+  .tx-table .card-group-head strong { font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tx-table .cg-cat { color: var(--muted); }
+  .tx-table .card-group-body { padding: 0; background: var(--surface-2); }
+  .tx-table .card-group-body .day { border-bottom: 0; }
+  .tx-table .card-group-body .tx:hover { background: var(--line); }
+}

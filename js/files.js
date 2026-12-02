@@ -1,9 +1,9 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=62';
-import * as core from './core.js?v=62';
-import * as statement from './statement.js?v=62';
-import { load } from './data.js?v=62';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=62';
+import * as db from './db.js?v=63';
+import * as core from './core.js?v=63';
+import * as statement from './statement.js?v=63';
+import { load } from './data.js?v=63';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=63';
 
 export async function exportBackup() {
   const data = await db.exportAll();

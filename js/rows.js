@@ -1,7 +1,7 @@
 // Linha de um lançamento (lista, faturas, chefões, contas a vencer).
 // Fica à parte para formulários e Arena usarem sem importar views.js.
-import * as core from './core.js?v=62';
-import { accById, cardById, catById, esc, state } from './ui.js?v=62';
+import * as core from './core.js?v=63';
+import { accById, cardById, catById, esc, state } from './ui.js?v=63';
 
 export function txRow(t) {
   const onCard = core.isCardPurchase(t);
@@ -26,6 +26,9 @@ export function txRow(t) {
     c = catById(t.categoryId);
     where = `${esc(c.name)} · ${onCard ? `${esc(cardById(t.cardId).icon)} ${esc(cardById(t.cardId).name)}` : esc(accById(t.accountId).name)}`;
   }
+  // Coluna "Conta" da tabela (computador).
+  const col = t.type === 'transfer' || t.type === 'invoice' ? where
+    : onCard ? `${esc(cardById(t.cardId).icon)} ${esc(cardById(t.cardId).name)}` : esc(accById(t.accountId).name);
   const isYield = t.type === 'yield';
   const sign = t.type === 'income' || (isYield && t.amount > 0) ? '+' : t.type === 'expense' || (isYield && t.amount < 0) ? '−' : '';
   const amtClass = isYield ? (t.amount < 0 ? 'expense' : 'income') : t.type;
@@ -41,6 +44,9 @@ export function txRow(t) {
       <span class="info"><strong>${esc(t.description || c.name)}${series ? ` <em class="tag">${esc(series)}</em>` : ''}</strong>
         <span>${where} · ${core.formatDate(t.date)}${late ? ` · <b class="expense">${t.type === 'income' ? 'atrasado' : 'vencido'}</b>` : ''}${t.tags?.length ? ` · <span class="tx-tags">${t.tags.map((x) => `#${esc(x)}`).join(' ')}</span>` : ''}</span></span>
       <span class="amt ${amtClass}">${sign} ${core.formatMoney(Math.abs(t.amount))}</span>
+      <span class="tx-c tx-date">${core.formatDate(t.date)}${late ? ` <b class="expense">${t.type === 'income' ? 'atrasado' : 'vencido'}</b>` : ''}</span>
+      <span class="tx-c tx-cat"><i style="background:${c.color}22">${esc(c.icon)}</i>${esc(c.name)}</span>
+      <span class="tx-c tx-acct">${col}</span>
     </button>
     ${togglable
       ? `<button class="pay-btn ${t.paid ? 'on' : ''}" data-toggle="${esc(t.id)}" aria-label="${payLabel}" title="${payLabel}">${t.paid ? '✓' : ''}</button>`
