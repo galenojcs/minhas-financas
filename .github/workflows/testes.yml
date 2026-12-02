@@ -1,10 +1,19 @@
-# Roda os testes das contas a cada envio. Se algum falhar, o GitHub mostra um
-# X vermelho no commit (e manda e-mail): confira antes de usar a versão nova.
-name: Testes
+# Testa e publica. A cada envio, roda os testes das contas; só se todos
+# passarem (e o envio for para a main) o app é publicado no GitHub Pages.
+# Se algum teste falhar, o GitHub mostra um X vermelho no commit, manda
+# e-mail e o celular continua com a versão anterior.
+# Requer: Settings → Pages → Source = "GitHub Actions".
+name: Testes e publicação
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+# Uma publicação por vez; a mais nova substitui a que estiver na fila.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   testes:
@@ -16,3 +25,22 @@ jobs:
           node-version: 22
       - name: Testes das contas
         run: node tests/run-node.mjs
+
+  publicar:
+    needs: testes
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4

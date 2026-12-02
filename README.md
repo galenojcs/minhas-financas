@@ -80,7 +80,9 @@ Desenhos: http://localhost:8080/tests/arte.html mostra todos os heróis e chefõ
 
 ## Usar no celular
 O PWA precisa estar num endereço `https`. O jeito mais simples e gratuito é o GitHub Pages:
-envie esta pasta para um repositório e ative Settings → Pages. No celular, abra o link e escolha
+envie esta pasta para um repositório e, em Settings → Pages, escolha Source = "GitHub Actions".
+A cada envio para a `main`, o GitHub roda os testes e só publica se todos passarem
+(`.github/workflows/testes.yml`). No celular, abra o link e escolha
 "Adicionar à tela inicial" ou "Instalar app".
 
 Ao alterar arquivos do app, rode `python versao.py <número>` (ex.: `python versao.py 11`) antes de publicar.
