@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=75';
-import { donut, bars, line } from './charts.js?v=75';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=75';
-import { syncReminderQueue } from './files.js?v=75';
-import { goalMini, viewGoals } from './goals-ui.js?v=75';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=75';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=75';
-import { txRow } from './rows.js?v=75';
+import * as core from './core.js?v=76';
+import { donut, bars, line } from './charts.js?v=76';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=76';
+import { syncReminderQueue } from './files.js?v=76';
+import { goalMini, viewGoals } from './goals-ui.js?v=76';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=76';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=76';
+import { txRow } from './rows.js?v=76';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -55,17 +55,19 @@ function renderView() {
 //   abertas: a fatura atual de cada cartão (ainda recebendo compras)
 //   fechadas: a última fatura que já fechou (a pagar, paga ou vencida)
 const INV_BADGE = { closed: 'warn', overdue: 'expense', paid: 'income', scheduled: 'warn', financed: '', empty: '', open: '' };
-// Fatura "aberta" do mês escolhido no Início: no mês de hoje é a que está
-// recebendo compras agora; em outro mês é a fatura que fecha naquele mês
-// (assim outubro mostra a de outubro, e não a de novembro).
-const homeOpenKey = (card, today) =>
-  (state.month === core.monthKey(today) ? core.invoiceKeyFor(card, today) : state.month);
+// Fatura do mês escolhido no Início: a que VENCE naquele mês (fecha dia 30 e
+// vence dia 10 → dezembro mostra a que fechou em 30/11 e vence em 10/12).
+// "Faturas fechadas" mostra a fatura anterior a essa.
+const homeOpenKey = (card) => {
+  const m = state.month;
+  return core.monthKey(core.invoiceDates(card, m).due) === m ? m : core.shiftMonth(m, -1);
+};
 function homeCardsSection(today) {
   const closedTab = state.homeCardTab === 'closed';
   const thisMonth = state.month === core.monthKey(today);
   let total = 0;
   const rows = state.cards.map((card) => {
-    const openKey = homeOpenKey(card, today);
+    const openKey = homeOpenKey(card);
     const key = closedTab ? core.shiftMonth(openKey, -1) : openKey;
     const inv = core.invoiceInfo(card, state.transactions, key, today);
     const covered = inv.paid + inv.credit;
@@ -76,7 +78,7 @@ function homeCardsSection(today) {
     const level = usage.ratio >= 1 ? 'over' : usage.ratio >= 0.8 ? 'warn' : 'ok';
     const when = closedTab
       ? `Fatura de ${esc(core.monthLabel(key).toLowerCase())} · vence ${core.formatDate(inv.due)}`
-      : `Fecha em ${core.formatDate(inv.closing)} · vence ${core.formatDate(inv.due).slice(0, 5)}`;
+      : `${inv.closing <= today ? 'Fechou' : 'Fecha'} em ${core.formatDate(inv.closing)} · vence ${core.formatDate(inv.due).slice(0, 5)}`;
     const paidOff = covered && !inv.remaining && inv.total;
     return `<button type="button" class="ccard-row" data-card="${esc(card.id)}" data-invoice="${esc(key)}">
       <span class="ico" style="background:${card.color || '#5b6cf0'}22">${esc(card.icon)}</span>
@@ -91,7 +93,7 @@ function homeCardsSection(today) {
   const tab = (v, label) => `<button type="button" data-card-tab="${v}" class="${(state.homeCardTab || 'open') === v ? 'on transfer-on' : ''}" aria-pressed="${(state.homeCardTab || 'open') === v}">${label}</button>`;
   return `<section class="card ccards"><div class="card-head"><h3>💳 Cartões de crédito</h3>
       <button class="chip" data-go="cards">Ver mais</button></div>
-    <div class="segmented ccard-tabs">${tab('open', 'Faturas abertas')}${tab('closed', 'Faturas fechadas')}</div>
+    <div class="segmented ccard-tabs">${tab('open', 'Fatura do mês')}${tab('closed', 'Fatura anterior')}</div>
     ${rows}
     <div class="cards-total"><span>${closedTab ? 'Total a pagar' : 'Total'}</span><strong>${core.formatMoney(total)}</strong></div>
   </section>`;
@@ -154,7 +156,7 @@ export function viewHome() {
   const inv = core.investmentsTotal(state.accounts, state.transactions, state.month);
   // Faturas atuais dos cartões: o que ainda falta pagar (para o resumo).
   const cardsDue = state.cards.reduce((s, c) => {
-    const i = core.invoiceInfo(c, state.transactions, homeOpenKey(c, today), today);
+    const i = core.invoiceInfo(c, state.transactions, homeOpenKey(c), today);
     return s + (i.paid + i.credit ? i.remaining : i.total);
   }, 0);
   // Cada bloco tem a ordem do celular (uma coluna); no computador os blocos
