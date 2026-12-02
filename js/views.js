@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=64';
-import { donut, bars, line } from './charts.js?v=64';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=64';
-import { syncReminderQueue } from './files.js?v=64';
-import { goalMini, viewGoals } from './goals-ui.js?v=64';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=64';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=64';
-import { txRow } from './rows.js?v=64';
+import * as core from './core.js?v=65';
+import { donut, bars, line } from './charts.js?v=65';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=65';
+import { syncReminderQueue } from './files.js?v=65';
+import { goalMini, viewGoals } from './goals-ui.js?v=65';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=65';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=65';
+import { txRow } from './rows.js?v=65';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -535,51 +535,61 @@ export function viewAccounts() {
   const sumOf = (map, list) => list.reduce((s, a) => s + (map.get(a.id) || 0), 0);
   const inv = core.investmentsTotal(state.accounts, state.transactions, state.month);
   const signed = (v) => `${v < 0 ? '−' : '+'} ${core.formatMoney(Math.abs(v))}`;
+  const money = (v) => `<strong class="${v < 0 ? 'expense' : 'income'}">${core.formatMoney(v)}</strong>`;
+  // Um quadro por conta (mesmo desenho da aba Cartões).
+  const box = (a, lines, foot) => `<div class="card cbox" style="--card-color:${esc(a.color || 'var(--primary)')}">
+    <div class="cbox-head">
+      <span class="ico" style="background:${a.color || '#5b6cf0'}22">${esc(a.icon)}</span>
+      <strong>${esc(a.name)}</strong>
+      <button type="button" class="icon-btn" data-account="${esc(a.id)}" aria-label="Editar ${esc(a.name)}" title="Editar">✏️</button>
+    </div>
+    <button type="button" class="cbox-body" data-account="${esc(a.id)}">${lines}</button>
+    <div class="cbox-foot">${foot}</div>
+  </div>`;
+  const line = (label, value) => `<span class="cbox-line"><span>${label}</span>${value}</span>`;
+  const newBox = (action, label, cls = '') => `<button type="button" class="card cbox cbox-new ${cls}" data-action="${action}">
+      <span class="cbox-plus" aria-hidden="true">+</span><span>${label}</span></button>`;
+  const side = (label, value, ico, hint = '') => `<div class="card cside"><span class="cside-txt"><small>${label}</small><strong>${value}</strong>${hint}</span>
+    <span class="kpi-ico" aria-hidden="true">${ico}</span></div>`;
   return `
-    <section class="hero">
-      <div class="label">Saldo atual nas contas</div>
-      <div class="big">${core.formatMoney(sumOf(current, cash))}</div>
-      <div class="split">
-        <div><small>Previsto em ${endLabel}</small><strong>${core.formatMoney(sumOf(forecast, cash))}</strong></div>
-        ${invest.length ? `<div><small>Investido</small><strong>${core.formatMoney(inv.balance)}</strong></div>`
-    : `<div><small>Contas</small><strong>${cash.length}</strong></div>`}
+    <div class="cards-layout">
+      <aside class="cards-side">
+        ${side('Saldo atual', core.formatMoney(sumOf(current, cash)), '💲')}
+        ${side('Saldo previsto', `<span class="${sumOf(forecast, cash) < 0 ? 'expense' : ''}">${core.formatMoney(sumOf(forecast, cash))}</span>`, '📅', `<small class="muted">no fim do mês (${endLabel})</small>`)}
+        ${invest.length ? side('Investido', core.formatMoney(inv.balance), '📈', `<small class="${inv.yieldMonth < 0 ? 'expense' : 'income'}">${signed(inv.yieldMonth)} no mês</small>`) : ''}
+        ${state.accounts.length > 1 ? '<button class="btn secondary side-btn" data-action="new-transfer">🔁 Transferir entre contas</button>' : ''}
+      </aside>
+      <div>
+        <div class="cards-grid">
+          ${newBox('new-account', 'Nova conta')}
+          ${cash.map((a) => box(a,
+    line('Saldo atual', money(current.get(a.id) || 0))
+    + line(`Saldo previsto <small class="muted">(${endLabel})</small>`, money(forecast.get(a.id) || 0)),
+    `<button type="button" class="link-btn" data-add-account="${esc(a.id)}">Adicionar despesa</button>`)).join('')}
+        </div>
+
+        <h3 class="section-title" style="margin-top:26px">📈 Investimentos</h3>
+        ${invest.length ? '' : `<p class="muted small" style="margin:-4px 0 12px">Cadastre onde você investe (Tesouro, CDB, poupança, corretora). Aplicar vira transferência, não despesa: o dinheiro só muda de lugar.</p>`}
+        <div class="cards-grid">
+          ${newBox('new-investment', 'Novo investimento', invest.length ? '' : 'small')}
+          ${invest.map((a) => {
+    const sm = core.investmentSummary(a, state.transactions, state.month);
+    return box(a,
+      line('Saldo', `<strong>${core.formatMoney(sm.balance)}</strong>`)
+      + line('Rendeu no mês', `<strong class="${sm.yieldMonth < 0 ? 'expense' : 'income'}">${signed(sm.yieldMonth)}</strong>`),
+      `<button type="button" class="link-btn" data-account="${esc(a.id)}">Ver investimento</button>`);
+  }).join('')}
+        </div>
+
+        <h3 class="section-title" style="margin-top:26px">💳 Cartões de crédito</h3>
+        <button class="card account" data-go="cards">
+          <span class="ico" style="background:#5b6cf022">💳</span>
+          <span class="info"><strong>Ver cartões e faturas</strong>
+            <span class="muted small">${state.cards.length ? `${state.cards.length} cartão(ões)` : 'Nenhum cartão cadastrado'}</span></span>
+          <span class="amt muted">›</span>
+        </button>
       </div>
-    </section>
-    ${cash.map((a) => `
-      <button class="card account" data-account="${esc(a.id)}">
-        <span class="ico" style="background:${a.color}22">${esc(a.icon)}</span>
-        <span class="info"><strong>${esc(a.name)}</strong>
-          <span class="muted small">Previsto em ${endLabel}: <span class="${forecast.get(a.id) < 0 ? 'expense' : ''}">${core.formatMoney(forecast.get(a.id))}</span></span></span>
-        <span class="amt ${current.get(a.id) < 0 ? 'expense' : ''}">${core.formatMoney(current.get(a.id))}</span>
-      </button>`).join('')}
-    <button class="btn" data-action="new-account">Nova conta</button>
-    ${state.accounts.length > 1 ? '<button class="btn secondary" data-action="new-transfer">Transferir entre contas</button>' : ''}
-
-    <h3 class="section-title" style="margin-top:26px">📈 Investimentos</h3>
-    ${invest.length ? `<section class="card stats">
-        <div><small>Você colocou</small><strong>${core.formatMoney(inv.applied)}</strong></div>
-        <div><small>Rendeu no mês</small><strong class="${inv.yieldMonth < 0 ? 'expense' : 'income'}">${signed(inv.yieldMonth)}</strong></div>
-        <div><small>Rendeu no total</small><strong class="${inv.yieldTotal < 0 ? 'expense' : 'income'}">${signed(inv.yieldTotal)}</strong></div>
-      </section>
-      ${invest.map((a) => {
-    const s = core.investmentSummary(a, state.transactions, state.month);
-    return `<button class="card account" data-account="${esc(a.id)}">
-        <span class="ico" style="background:${a.color}22">${esc(a.icon)}</span>
-        <span class="info"><strong>${esc(a.name)}</strong>
-          <span class="muted small">Rendeu no mês: <span class="${s.yieldMonth < 0 ? 'expense' : 'income'}">${signed(s.yieldMonth)}</span></span></span>
-        <span class="amt">${core.formatMoney(s.balance)}</span>
-      </button>`;
-  }).join('')}`
-    : `<section class="card">${emptyState('📈', 'Cadastre onde você investe (Tesouro, CDB, poupança, corretora). Aplicar vira transferência, não despesa: o dinheiro só muda de lugar.')}</section>`}
-    <button class="btn" data-action="new-investment">Novo investimento</button>
-
-    <h3 class="section-title" style="margin-top:26px">Cartões de crédito</h3>
-    <button class="card account" data-go="cards">
-      <span class="ico" style="background:#5b6cf022">💳</span>
-      <span class="info"><strong>Ver cartões e faturas</strong>
-        <span class="muted small">${state.cards.length ? `${state.cards.length} cartão(ões)` : 'Nenhum cartão cadastrado'}</span></span>
-      <span class="amt muted">›</span>
-    </button>`;
+    </div>`;
 }
 
 // ---- Cartões de crédito -------------------------------------------------
@@ -642,7 +652,7 @@ export function viewCards() {
   }
   const best = core.bestCardToday(state.cards);
   const side = (label, value, ico, hint = '') => `<div class="card cside"><span class="cside-txt"><small>${label}</small><strong>${value}</strong>${hint}</span>
-    <span class="kpi-ico k-card" aria-hidden="true">${ico}</span></div>`;
+    <span class="kpi-ico" aria-hidden="true">${ico}</span></div>`;
   return `
     <div class="cards-top">
       <div class="segmented cards-tabs">${tab('open', 'Faturas abertas')}${tab('closed', 'Faturas fechadas')}</div>
