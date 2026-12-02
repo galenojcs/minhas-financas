@@ -1,15 +1,15 @@
 {
-  "name": "Minhas Finanças",
-  "short_name": "Finanças",
-  "description": "Controle de receitas, despesas e orçamento mensal.",
+  "name": "Guardião · Finanças",
+  "short_name": "Guardião",
+  "description": "Guardião: proteja e faça crescer o seu dinheiro. Receitas, despesas, cartões e orçamento mensal.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "lang": "pt-BR",
-  "background_color": "#1f3a8a",
-  "theme_color": "#1f3a8a",
+  "background_color": "#1c2a63",
+  "theme_color": "#1c2a63",
   "shortcuts": [
     { "name": "Nova despesa", "short_name": "Despesa", "url": "./?novo=despesa", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Nova receita", "short_name": "Receita", "url": "./?novo=receita", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }

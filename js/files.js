@@ -1,9 +1,9 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=74';
-import * as core from './core.js?v=74';
-import * as statement from './statement.js?v=74';
-import { load } from './data.js?v=74';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=74';
+import * as db from './db.js?v=75';
+import * as core from './core.js?v=75';
+import * as statement from './statement.js?v=75';
+import { load } from './data.js?v=75';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=75';
 
 export async function exportBackup() {
   const data = await db.exportAll();
@@ -277,8 +277,8 @@ export function openReminders() {
     if (!(await askPermission())) return;
     const body = reminderText(Number($('#r-days').value));
     const reg = await swRegistration();
-    if (reg) await reg.showNotification('Minhas Finanças', { body, icon: 'icons/icon-192.png', tag: 'teste' });
-    else new Notification('Minhas Finanças', { body, icon: 'icons/icon-192.png' });
+    if (reg) await reg.showNotification('Guardião', { body, icon: 'icons/icon-192.png', tag: 'teste' });
+    else new Notification('Guardião', { body, icon: 'icons/icon-192.png' });
     $('#r-status').textContent = 'Notificação enviada.';
   });
 

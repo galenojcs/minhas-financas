@@ -1,4 +1,4 @@
-# Minhas Finanças (PWA)
+# Guardião — finanças pessoais (PWA)
 
 App de finanças pessoais que se instala no celular (Android e iPhone) e funciona sem internet.
 Os dados ficam guardados só no aparelho (IndexedDB).
