@@ -1,8 +1,8 @@
 // Sincronização com o Google Drive do próprio usuário.
 // Os dados ficam num arquivo da pasta escondida "appDataFolder": só este
 // app enxerga, e o arquivo não aparece entre os arquivos do Drive.
-import { SYNC_STORES, keyOf } from './db.js?v=78';
-import { dedupeSnapshot } from './core.js?v=78';
+import { SYNC_STORES, keyOf } from './db.js?v=79';
+import { dedupeSnapshot } from './core.js?v=79';
 
 const FILE_NAME = 'financas-sync.json';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
@@ -190,8 +190,13 @@ export async function upload(token, fileId, snap) {
     if (res.ok) return fileId;
     if (res.status !== 404) throw new Error(`Erro ao enviar para o Drive (${res.status}).`);
   }
+  return createFile(token, FILE_NAME, body);
+}
+
+// Cria um arquivo novo na pasta escondida do app. Devolve o id.
+async function createFile(token, name, body) {
   const boundary = `financas${Date.now()}`;
-  const meta = JSON.stringify({ name: FILE_NAME, parents: ['appDataFolder'], mimeType: 'application/json' });
+  const meta = JSON.stringify({ name, parents: ['appDataFolder'], mimeType: 'application/json' });
   const multipart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n`
     + `--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`;
   const res = await api(token, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
@@ -199,6 +204,46 @@ export async function upload(token, fileId, snap) {
   });
   if (!res.ok) throw new Error(`Erro ao criar o arquivo no Drive (${res.status}).`);
   return (await res.json()).id;
+}
+
+// ---- Cópias semanais ----------------------------------------------------
+// O arquivo de sincronização guarda só a versão mais nova: se os dados se
+// estragarem num aparelho, o estrago vai para o Drive também. Por isso, uma
+// vez por semana, uma cópia completa (o mesmo formato de "Exportar backup")
+// vai para um arquivo à parte, e ficam as COPY_KEEP mais novas.
+export const COPY_PREFIX = 'financas-copia-';
+export const COPY_KEEP = 4;
+export const COPY_EVERY_DAYS = 7;
+const DAY_MS = 86400000;
+
+// Função pura: com a lista de cópias do Drive ({ id, createdTime }), diz se
+// já é hora de outra (due), quais apagar (remove) e quando foi a mais nova.
+// force: fazer uma cópia agora mesmo (botão "Guardar uma cópia agora").
+export function copyPlan(copies, now = Date.now(), { force = false } = {}) {
+  const sorted = [...copies].sort((a, b) => String(b.createdTime).localeCompare(String(a.createdTime)));
+  const newestAt = sorted[0] ? Date.parse(sorted[0].createdTime) : 0;
+  const due = force || now - newestAt >= COPY_EVERY_DAYS * DAY_MS;
+  return { due, newestAt, remove: sorted.slice(due ? COPY_KEEP - 1 : COPY_KEEP) };
+}
+
+export async function listCopies(token) {
+  const q = encodeURIComponent(`name contains '${COPY_PREFIX}' and trashed=false`);
+  const res = await api(token, `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,createdTime,size)&orderBy=createdTime desc&pageSize=50`);
+  if (!res.ok) throw new Error(`Erro ao procurar as cópias no Drive (${res.status}).`);
+  return (await res.json()).files || [];
+}
+
+// data: o mesmo objeto de "Exportar backup" (db.exportAll()).
+export function createCopy(token, data) {
+  return createFile(token, `${COPY_PREFIX}${String(data.exportedAt).slice(0, 10)}.json`, JSON.stringify(data));
+}
+
+export async function downloadCopy(token, fileId) {
+  const res = await api(token, `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
+  if (!res.ok) throw new Error(`Erro ao baixar a cópia do Drive (${res.status}).`);
+  const data = await res.json();
+  if (data?.app !== 'financas' || !Array.isArray(data.transactions)) throw new Error('Esta cópia não é um backup deste app.');
+  return data;
 }
 
 export async function deleteFile(token, fileId) {

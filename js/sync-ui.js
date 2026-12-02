@@ -1,10 +1,10 @@
 // Sincronização com o Google Drive (telas e controle).
-import * as db from './db.js?v=78';
-import * as core from './core.js?v=78';
-import * as sync from './sync.js?v=78';
-import { GOOGLE_CLIENT_ID } from './config.js?v=78';
-import { load } from './data.js?v=78';
-import { $, closeSheet, esc, formatDateTime, openSheet, render, state, toast } from './ui.js?v=78';
+import * as db from './db.js?v=79';
+import * as core from './core.js?v=79';
+import * as sync from './sync.js?v=79';
+import { GOOGLE_CLIENT_ID } from './config.js?v=79';
+import { load } from './data.js?v=79';
+import { $, closeSheet, esc, formatDateTime, openSheet, render, state, toast } from './ui.js?v=79';
 
 export const TOKEN_KEY = 'financas-google-token';
 export let syncRunning = false;
@@ -133,6 +133,7 @@ export async function runSync({ interactive = false } = {}) {
     }
     setSyncStatus('ok');
     if (interactive && !localChanged) toast('Sincronizado');
+    await weeklyCopy(token);
   } catch (err) {
     if (err instanceof sync.AuthError) {
       forgetToken();
@@ -145,6 +146,27 @@ export async function runSync({ interactive = false } = {}) {
   } finally {
     syncRunning = false;
     if (syncAgain) { syncAgain = false; scheduleSync(1500); }
+  }
+}
+
+// Cópia semanal no Drive (à parte do arquivo de sincronização). Este
+// aparelho só consulta o Drive quando a última cópia que ele conhece tem 7
+// dias ou mais; outro aparelho pode já ter feito a da semana. Uma falha
+// aqui não atrapalha a sincronização: tenta de novo na próxima.
+async function weeklyCopy(token, { force = false } = {}) {
+  const now = Date.now();
+  if (!force && now - (state.sync.copyAt || 0) < sync.COPY_EVERY_DAYS * 86400000) return null;
+  try {
+    const plan = sync.copyPlan(await sync.listCopies(token), now, { force });
+    if (plan.due) await sync.createCopy(token, await db.exportAll());
+    for (const c of plan.remove) await sync.deleteFile(token, c.id);
+    state.sync.copyAt = plan.due ? now : plan.newestAt;
+    await db.setSetting('syncCopyAt', state.sync.copyAt);
+    return plan.due;
+  } catch (err) {
+    console.warn('Cópia semanal:', err);
+    if (force) throw err;
+    return null;
   }
 }
 
@@ -230,6 +252,7 @@ export async function disconnectSync({ deleteRemote = false } = {}) {
       const t = token || await getToken(true);
       const id = state.sync.fileId || await sync.findFile(t);
       if (id) await sync.deleteFile(t, id);
+      for (const c of await sync.listCopies(t)) await sync.deleteFile(t, c.id);
     } catch (err) {
       alert(`Não foi possível apagar do Drive: ${err.message}`);
       return;
@@ -239,8 +262,8 @@ export async function disconnectSync({ deleteRemote = false } = {}) {
   // só faz isso quando a cópia do Drive também é apagada.
   if (token && deleteRemote) sync.revokeToken(token);
   forgetToken();
-  Object.assign(state.sync, { enabled: false, email: '', fileId: null, lastAt: 0, status: 'off', error: '' });
-  for (const key of ['syncEnabled', 'syncEmail', 'syncFileId', 'syncLastAt']) await db.setSetting(key, null);
+  Object.assign(state.sync, { enabled: false, email: '', fileId: null, lastAt: 0, copyAt: 0, status: 'off', error: '' });
+  for (const key of ['syncEnabled', 'syncEmail', 'syncFileId', 'syncLastAt', 'syncCopyAt']) await db.setSetting(key, null);
   closeSheet(); render();
   toast(deleteRemote ? 'Cópia do Drive apagada e sincronização desligada' : 'Sincronização desligada');
 }
@@ -278,15 +301,74 @@ export function openSyncSheet() {
     <p class="small muted" id="sync-info">${syncSubtitle()}</p>
     <p class="small muted">O app sincroniza sozinho ao abrir, logo depois de cada alteração e, com o app aberto, a cada 5 minutos (para trazer o que mudou no outro aparelho). Por segurança, o acesso do Google vale cerca de 1 hora e só pode ser renovado com um toque: quando ele vence e há alterações para enviar, o próprio toque que salvou (ou o próximo toque no app) abre rapidamente a janela do Google e envia.</p>
     <button class="btn" type="button" id="sync-now">Sincronizar agora</button>
+    <button class="btn secondary" type="button" id="sync-copies">🗂️ Cópias semanais${s.copyAt ? ` · última em ${formatDateTime(s.copyAt)}` : ''}</button>
     <button class="btn secondary" type="button" id="sync-off">Desligar neste aparelho</button>
     <button class="btn danger" type="button" id="sync-delete">Apagar a cópia do Google Drive</button>
     <p class="muted small">Desligar não apaga nada: os dados continuam neste aparelho e no Drive.</p>
     <button class="btn secondary" type="button" data-close>Fechar</button></div>`);
   $('#sync-now').addEventListener('click', () => runSync({ interactive: true }));
+  $('#sync-copies').addEventListener('click', openCopiesSheet);
   $('#sync-off').addEventListener('click', () => {
     if (confirm('Desligar a sincronização neste aparelho? Os dados continuam aqui e no Google Drive.')) disconnectSync();
   });
   $('#sync-delete').addEventListener('click', () => {
     if (confirm('Apagar a cópia dos seus dados que está no Google Drive e desligar a sincronização? Os dados deste aparelho continuam aqui. Outros aparelhos conectados vão enviar a cópia deles de novo na próxima sincronização.')) disconnectSync({ deleteRemote: true });
+  });
+}
+
+// Cópias semanais no Drive: ver, guardar uma agora e restaurar.
+export async function openCopiesSheet() {
+  openSheet('Cópias semanais no Drive', `<div id="copies-sheet">
+    <p class="small muted">Uma vez por semana o app guarda no seu Google Drive uma cópia completa dos dados, à parte da sincronização. Ficam as ${sync.COPY_KEEP} mais novas (cerca de um mês). Se algum dia os dados se estragarem, dá para voltar a uma delas.</p>
+    <div id="copies-list" class="copies-list small muted">Procurando as cópias…</div>
+    <div class="errors" id="copies-errors"></div>
+    <button class="btn" type="button" id="copies-now">Guardar uma cópia agora</button>
+    <button class="btn secondary" type="button" data-close>Fechar</button></div>`);
+  const fail = (err) => {
+    if (err instanceof sync.AuthError) forgetToken();
+    const box = $('#copies-errors');
+    if (box) box.textContent = err.message || 'Não foi possível falar com o Google Drive.';
+  };
+  const size = (bytes) => `${Math.max(1, Math.round(Number(bytes || 0) / 1024))} KB`;
+  async function refresh(token) {
+    const copies = await sync.listCopies(token);
+    const list = $('#copies-list');
+    if (!list) return;
+    list.innerHTML = copies.length ? copies.map((c) => `<div class="copy-row">
+        <span>${formatDateTime(Date.parse(c.createdTime))} <small>· ${size(c.size)}</small></span>
+        <button class="chip" type="button" data-copy="${esc(c.id)}" data-copy-at="${esc(c.createdTime)}">Restaurar</button></div>`).join('')
+      : 'Ainda não há cópias. A primeira é feita na próxima sincronização, ou toque em "Guardar uma cópia agora".';
+  }
+  try {
+    await refresh(await getToken(true));
+  } catch (err) {
+    const list = $('#copies-list');
+    if (list) list.textContent = '';
+    fail(err);
+  }
+  $('#copies-now').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const token = await getToken(true);
+      await weeklyCopy(token, { force: true });
+      await refresh(token);
+      toast('Cópia guardada no Google Drive');
+    } catch (err) { fail(err); } finally { btn.disabled = false; }
+  });
+  $('#copies-list').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-copy]');
+    if (!b) return;
+    const when = formatDateTime(Date.parse(b.dataset.copyAt));
+    if (!confirm(`Voltar os dados para a cópia de ${when}? Ela substitui todos os dados atuais, também no Google Drive e nos outros aparelhos. Os dados de agora ficam guardados neste aparelho para você poder desfazer em Ajustes.`)) return;
+    try {
+      const token = await getToken(true);
+      const data = await sync.downloadCopy(token, b.dataset.copy);
+      await db.saveUndoCopy(`restaurar a cópia de ${when}`);
+      await db.importAll(data);
+      await load();
+      closeSheet(); render();
+      toast('Cópia restaurada · dá para desfazer em Ajustes');
+    } catch (err) { fail(err); }
   });
 }

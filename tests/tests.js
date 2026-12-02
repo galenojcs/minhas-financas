@@ -3,7 +3,7 @@
 import * as core from '../js/core.js';
 import * as hero from '../js/hero.js';
 import * as statement from '../js/statement.js';
-import { mergeSnapshots } from '../js/sync.js';
+import { mergeSnapshots, copyPlan, COPY_KEEP } from '../js/sync.js';
 import * as db from '../js/db.js';
 
 // Testes síncronos rodam na hora; os assíncronos (banco) rodam um depois do
@@ -776,6 +776,23 @@ test('montar registros: parcelar fatura, refazer parcelas e amortizar', () => {
   const pending = first.add.slice(1);
   const hit = core.amortize(debt, pending, { paid: 20000, count: 2, accountId: 'a', date: '2026-04-15' });
   eq([hit.removed.map((t) => t.seriesIndex), hit.damage, hit.extra.principal, hit.debt.amortizedCount], [[9, 10], 26000, 20000, 2]);
+});
+
+test('cópias semanais no Drive: quando fazer e quais apagar', () => {
+  const day = 86400000;
+  const now = Date.parse('2026-12-02T12:00:00Z');
+  const copy = (id, daysAgo) => ({ id, createdTime: new Date(now - daysAgo * day).toISOString() });
+  eq(copyPlan([], now).due, true, 'sem nenhuma cópia: faz a primeira');
+  eq(copyPlan([copy('a', 3)], now).due, false, 'cópia de 3 dias: ainda não');
+  eq(copyPlan([copy('a', 7)], now).due, true, 'cópia de 7 dias: faz outra');
+  eq(copyPlan([copy('a', 3)], now, { force: true }).due, true, 'guardar agora');
+  const five = [copy('e', 30), copy('a', 8), copy('c', 22), copy('b', 15), copy('d', 29)];
+  eq(COPY_KEEP, 4);
+  eq(copyPlan(five, now).remove.map((c) => c.id), ['d', 'e'], 'com a nova, ficam as 4 mais novas');
+  eq(copyPlan(five.slice(1, 4), now).remove, [], 'com 3 e uma nova: não apaga nenhuma');
+  const recent = [copy('a', 2), copy('b', 9), copy('c', 16), copy('d', 23), copy('e', 30)];
+  eq(copyPlan(recent, now).remove.map((c) => c.id), ['e'], 'sem cópia nova: apaga só o que passou de 4');
+  eq(copyPlan(recent, now).newestAt, now - 2 * day);
 });
 
 // ---- Banco de dados (num banco de teste à parte) ------------------------
