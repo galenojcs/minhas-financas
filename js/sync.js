@@ -1,8 +1,8 @@
 // Sincronização com o Google Drive do próprio usuário.
 // Os dados ficam num arquivo da pasta escondida "appDataFolder": só este
 // app enxerga, e o arquivo não aparece entre os arquivos do Drive.
-import { SYNC_STORES, keyOf } from './db.js?v=65';
-import { dedupeSnapshot } from './core.js?v=65';
+import { SYNC_STORES, keyOf } from './db.js?v=66';
+import { dedupeSnapshot } from './core.js?v=66';
 
 const FILE_NAME = 'financas-sync.json';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';

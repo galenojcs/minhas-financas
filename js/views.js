@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=65';
-import { donut, bars, line } from './charts.js?v=65';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=65';
-import { syncReminderQueue } from './files.js?v=65';
-import { goalMini, viewGoals } from './goals-ui.js?v=65';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=65';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=65';
-import { txRow } from './rows.js?v=65';
+import * as core from './core.js?v=66';
+import { donut, bars, line } from './charts.js?v=66';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=66';
+import { syncReminderQueue } from './files.js?v=66';
+import { goalMini, viewGoals } from './goals-ui.js?v=66';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=66';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=66';
+import { txRow } from './rows.js?v=66';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -547,7 +547,7 @@ export function viewAccounts() {
     <div class="cbox-foot">${foot}</div>
   </div>`;
   const line = (label, value) => `<span class="cbox-line"><span>${label}</span>${value}</span>`;
-  const newBox = (action, label, cls = '') => `<button type="button" class="card cbox cbox-new ${cls}" data-action="${action}">
+  const newBox = (action, label) => `<button type="button" class="card cbox cbox-new" data-action="${action}">
       <span class="cbox-plus" aria-hidden="true">+</span><span>${label}</span></button>`;
   const side = (label, value, ico, hint = '') => `<div class="card cside"><span class="cside-txt"><small>${label}</small><strong>${value}</strong>${hint}</span>
     <span class="kpi-ico" aria-hidden="true">${ico}</span></div>`;
@@ -566,28 +566,15 @@ export function viewAccounts() {
     line('Saldo atual', money(current.get(a.id) || 0))
     + line(`Saldo previsto <small class="muted">(${endLabel})</small>`, money(forecast.get(a.id) || 0)),
     `<button type="button" class="link-btn" data-add-account="${esc(a.id)}">Adicionar despesa</button>`)).join('')}
-        </div>
-
-        <h3 class="section-title" style="margin-top:26px">📈 Investimentos</h3>
-        ${invest.length ? '' : `<p class="muted small" style="margin:-4px 0 12px">Cadastre onde você investe (Tesouro, CDB, poupança, corretora). Aplicar vira transferência, não despesa: o dinheiro só muda de lugar.</p>`}
-        <div class="cards-grid">
-          ${newBox('new-investment', 'Novo investimento', invest.length ? '' : 'small')}
           ${invest.map((a) => {
+    // Investimento (cadastrado em "Nova conta" → "É um investimento").
     const sm = core.investmentSummary(a, state.transactions, state.month);
     return box(a,
-      line('Saldo', `<strong>${core.formatMoney(sm.balance)}</strong>`)
+      line('Saldo investido', `<strong>${core.formatMoney(sm.balance)}</strong>`)
       + line('Rendeu no mês', `<strong class="${sm.yieldMonth < 0 ? 'expense' : 'income'}">${signed(sm.yieldMonth)}</strong>`),
       `<button type="button" class="link-btn" data-account="${esc(a.id)}">Ver investimento</button>`);
   }).join('')}
         </div>
-
-        <h3 class="section-title" style="margin-top:26px">💳 Cartões de crédito</h3>
-        <button class="card account" data-go="cards">
-          <span class="ico" style="background:#5b6cf022">💳</span>
-          <span class="info"><strong>Ver cartões e faturas</strong>
-            <span class="muted small">${state.cards.length ? `${state.cards.length} cartão(ões)` : 'Nenhum cartão cadastrado'}</span></span>
-          <span class="amt muted">›</span>
-        </button>
       </div>
     </div>`;
 }

@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=65';
-import * as core from './core.js?v=65';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=65';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=65';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=65';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=65';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=65';
-import { load } from './data.js?v=65';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=65';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=65';
+import * as db from './db.js?v=66';
+import * as core from './core.js?v=66';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=66';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=66';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=66';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=66';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=66';
+import { load } from './data.js?v=66';
+import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=66';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=66';
 
 const SEARCH_PAUSE_MS = 200;
 

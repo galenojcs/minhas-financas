@@ -207,7 +207,7 @@ main {
 .card.account .info > span { white-space: normal; }
 
 /* Investimentos */
-.invest-tile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; margin-bottom: 14px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.invest-tile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; margin-bottom: 14px; border: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .invest-tile .ico { font-size: 1.5rem; }
 .invest-tile .info { flex: 1; display: flex; flex-direction: column; }
 .invest-tile .yield { display: flex; flex-direction: column; align-items: flex-end; }
@@ -1173,8 +1173,40 @@ button.sync-banner { cursor: pointer; }
 .cside .kpi-ico { background: var(--primary); }
 .cbox-line small { font-size: .72rem; }
 .side-btn { margin: 0; }
-.cbox-new.small, #view .cbox-new.small { min-height: 0; flex-direction: row; padding: 14px; }
-.cbox-new.small .cbox-plus { width: 34px; height: 34px; font-size: 1.2rem; }
 @media (min-width: 1024px) {
   #view[data-view="accounts"] { max-width: 1120px; padding-inline: 28px; }
 }
+
+/* ---- Espaçamento entre blocos (todas as telas) --------------------------
+   Um só valor (--gap) para a distância entre quadros: 20px no celular e
+   28px no computador. Os blocos respiram mais e ficam alinhados entre si. */
+:root { --gap: 20px; }
+@media (min-width: 1024px) { :root { --gap: 28px; } }
+main { padding-top: 12px; }
+.card { padding: 18px; margin-bottom: var(--gap); }
+.hero, .hero-panel { margin-bottom: var(--gap); }
+.section-title { margin: calc(var(--gap) + 8px) 4px 14px; }
+.search-row { margin-bottom: 12px; }
+.list-picks { margin-bottom: var(--gap); }
+.day { margin-bottom: var(--gap); }
+.boss-list { gap: 14px; margin-bottom: var(--gap); }
+.btn + .btn { margin-top: 12px; }
+.card + .btn, .cards-grid + .btn { margin-top: 4px; }
+#view[data-view="home"] .card, #view[data-view="home"] .hero { margin-bottom: var(--gap); }
+#view[data-view="home"] .card.credit { margin-bottom: 14px; }
+.kpis, #view[data-view="home"] .kpis { gap: var(--gap); margin-bottom: var(--gap); }
+@media (min-width: 1024px) {
+  #view[data-view="home"] .home-cols { gap: 0 var(--gap); }
+  #view[data-view="home"] .card { margin-bottom: var(--gap); }
+}
+/* Grades de quadros (Contas, Cartões): o espaço vem do gap da grade. */
+.cards-layout, .cards-grid { gap: var(--gap); }
+.cards-side { gap: 14px; }
+.cards-top { margin-bottom: var(--gap); }
+.cbox, .cside, .kpis .card { margin: 0; }
+.card-group { margin-bottom: 14px; }
+@media (min-width: 1024px) { .tx-table .day, .tx-table .card-group { margin: 0; } }
+.cbox { padding: 16px 18px 6px; }
+/* Itens dentro de um quadro também ganham um pouco mais de ar. */
+.budget-row { padding: 12px 0; }
+.card .tx-list.flat { margin: 0 -18px -18px; }
