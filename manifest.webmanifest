@@ -11,13 +11,13 @@
   "background_color": "#1c2a63",
   "theme_color": "#1c2a63",
   "shortcuts": [
-    { "name": "Nova despesa", "short_name": "Despesa", "url": "./?novo=despesa", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Nova receita", "short_name": "Receita", "url": "./?novo=receita", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Nova despesa", "short_name": "Despesa", "url": "./?novo=despesa", "icons": [{ "src": "icons/guardiao-192.png", "sizes": "192x192" }] },
+    { "name": "Nova receita", "short_name": "Receita", "url": "./?novo=receita", "icons": [{ "src": "icons/guardiao-192.png", "sizes": "192x192" }] }
   ],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "icons/guardiao-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/guardiao-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/guardiao-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/guardiao.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }

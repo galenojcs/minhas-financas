@@ -1,33 +1,33 @@
 // Service worker: guarda os arquivos do app para funcionar sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para o
 // celular baixar a nova versão.
-const VERSION = 'v79';
+const VERSION = 'v80';
 const CACHE = `financas-${VERSION}`;
 const FILES = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/app.css?v=79',
-  './js/app.js?v=79',
-  './js/theme.js?v=79',
-  './js/ui.js?v=79',
-  './js/data.js?v=79',
-  './js/rows.js?v=79',
-  './js/views.js?v=79',
-  './js/forms.js?v=79',
-  './js/goals-ui.js?v=79',
-  './js/arena.js?v=79',
-  './js/files.js?v=79',
-  './js/sync-ui.js?v=79',
-  './js/core.js?v=79',
-  './js/db.js?v=79',
-  './js/charts.js?v=79',
-  './js/statement.js?v=79',
-  './js/sync.js?v=79',
-  './js/config.js?v=79',
-  './js/bosses-art.js?v=79',
-  './js/hero.js?v=79',
-  './js/hero-art.js?v=79',
+  './css/app.css?v=80',
+  './js/app.js?v=80',
+  './js/theme.js?v=80',
+  './js/ui.js?v=80',
+  './js/data.js?v=80',
+  './js/rows.js?v=80',
+  './js/views.js?v=80',
+  './js/forms.js?v=80',
+  './js/goals-ui.js?v=80',
+  './js/arena.js?v=80',
+  './js/files.js?v=80',
+  './js/sync-ui.js?v=80',
+  './js/core.js?v=80',
+  './js/db.js?v=80',
+  './js/charts.js?v=80',
+  './js/statement.js?v=80',
+  './js/sync.js?v=80',
+  './js/config.js?v=80',
+  './js/bosses-art.js?v=80',
+  './js/hero.js?v=80',
+  './js/hero-art.js?v=80',
   './img/chefoes/caveira.webp',
   './img/chefoes/dragao.webp',
   './img/chefoes/fantasma.webp',
@@ -44,10 +44,10 @@ const FILES = [
   './img/herois/ladino-caido.webp',
   './img/herois/maga.webp',
   './img/herois/maga-caido.webp',
-  './icons/icon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
+  './icons/guardiao.svg',
+  './icons/guardiao-192.png',
+  './icons/guardiao-512.png',
+  './icons/guardiao-maskable-512.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -168,7 +168,7 @@ async function checkReminders() {
     if (due.length > 3) lines.push(`e mais ${due.length - 3}`);
     await self.registration.showNotification(late ? `${late} conta(s) vencida(s)` : 'Contas a vencer', {
       body: lines.join(String.fromCharCode(10)),
-      icon: 'icons/icon-192.png',
+      icon: 'icons/guardiao-192.png',
       tag: 'lembretes',
     });
     await writeSetting(db, 'lastNotified', today);
