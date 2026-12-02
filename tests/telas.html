@@ -102,6 +102,8 @@
     for (const tab of ['categories', 'daily', 'monthly', 'tags']) {
       await step(`relatório ${tab}`, () => click(`[data-report-tab="${tab}"]`), viewFilled);
     }
+    await step('cartões', () => click('.tabbar [data-view="cards"]'), viewFilled);
+    await step('categorias', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="categories"]'); }, viewFilled);
     await step('objetivos', async () => { click('.tabbar [data-view="home"]'); await wait(100); click('[data-go="goals"], [data-action="goals"]'); }, viewFilled);
 
     const sheets = [
@@ -109,12 +111,12 @@
       ['editar lançamento', async () => { click('.tabbar [data-view="list"]'); await wait(100); click('[data-list-mode="list"]'); await wait(100); click('[data-edit]'); }],
       ['conta', async () => { click('.tabbar [data-view="accounts"]'); await wait(100); click('[data-account="acc-carteira"]'); }],
       ['investimento', async () => { click('.tabbar [data-view="accounts"]'); await wait(100); click('[data-account="inv"]'); }],
-      ['fatura do cartão', async () => { click('.tabbar [data-view="accounts"]'); await wait(100); click('[data-card]'); }],
+      ['fatura do cartão', async () => { click('.tabbar [data-view="home"]'); await wait(100); click('[data-card]'); }],
       ['chefão', async () => { click('.tabbar [data-view="bosses"]'); await wait(100); click('[data-boss]'); }],
       ['herói', async () => { click('.tabbar [data-view="bosses"]'); await wait(100); click('[data-action="hero"]'); }],
       ['nova dívida', async () => { click('.tabbar [data-view="bosses"]'); await wait(100); click('[data-action="new-debt"]'); }],
       ['planejamento', async () => { click('.tabbar [data-view="budget"]'); await wait(100); click('[data-action="plan-edit"], [data-action="plan-new"]'); }],
-      ['categorias', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="categories"]'); }],
+      ['nova categoria', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="categories"]'); await wait(100); click('[data-action="new-category"]'); }],
       ['lembretes', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="reminders"]'); }],
       ['exportar CSV', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="export-csv"]'); }],
     ];

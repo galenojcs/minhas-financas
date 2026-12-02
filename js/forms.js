@@ -1,11 +1,11 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=77';
-import * as core from './core.js?v=77';
+import * as db from './db.js?v=78';
+import * as core from './core.js?v=78';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=77';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=77';
-import { txRow } from './rows.js?v=77';
+import { afterHit, openDebtForm } from './arena.js?v=78';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=78';
+import { txRow } from './rows.js?v=78';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
@@ -84,6 +84,11 @@ async function saveTransactionForm(form, existing) {
     tags: core.parseTags($('#f-tags').value),
     paid: cardId ? true : $('#f-paid').checked,
   };
+  // Fatura escolhida só é guardada quando difere da que a data indica.
+  delete record.invoiceKey;
+  const card = cardId && state.cards.find((c) => c.id === cardId);
+  const invoice = card && $('#f-invoice')?.value;
+  if (invoice && record.date && invoice !== core.invoiceKeyFor(card, record.date)) record.invoiceKey = invoice;
   const errors = core.validateTransaction(record);
   if (errors.length) { $('#f-errors').innerHTML = errors.map(esc).join('<br>'); return; }
 
@@ -199,24 +204,34 @@ export function openTransactionForm(existing, preset = {}) {
   }
 
   // Compra no cartão: não tem "pago/pendente" (quem paga é a fatura) e
-  // mostra em qual fatura a compra vai cair.
+  // deixa escolher a fatura. Ela começa na que a data indica e acompanha a
+  // data até você trocar (útil para lançar a fatura inteira de uma vez).
+  let invoiceTouched = !!existing?.invoiceKey;
   function refreshCard() {
     const value = $('#f-account').value;
     const card = value.startsWith('card:') ? state.cards.find((c) => `card:${c.id}` === value) : null;
     $('#f-paid-field').hidden = !!card;
-    let hint = $('#f-card-hint');
-    if (!hint) {
-      hint = document.createElement('p');
-      hint.id = 'f-card-hint';
-      hint.className = 'muted small';
-      $('#f-account').closest('.row2').after(hint);
+    let field = $('#f-invoice-field');
+    if (!field) {
+      field = document.createElement('div');
+      field.id = 'f-invoice-field';
+      field.className = 'field';
+      field.innerHTML = '<label for="f-invoice">Fatura</label><select id="f-invoice"></select>';
+      $('#f-date').closest('.row2').after(field);
     }
     const date = $('#f-date').value;
-    if (card && date) {
-      const key = core.invoiceKeyFor(card, date);
-      const { due } = core.invoiceDates(card, key);
-      hint.textContent = `Entra na fatura de ${core.monthLabel(key).toLowerCase()} (vence ${core.formatDate(due)}).`;
-    } else hint.textContent = '';
+    field.hidden = !(card && date);
+    if (field.hidden) return;
+    const sel = $('#f-invoice');
+    const byDate = core.invoiceKeyFor(card, date);
+    const chosen = invoiceTouched ? (sel.value || existing?.invoiceKey || byDate) : byDate;
+    const keys = new Set([-2, -1, 0, 1, 2].map((d) => core.shiftMonth(byDate, d)));
+    keys.add(chosen);
+    sel.innerHTML = [...keys].sort().map((k) => {
+      const { closing, due } = core.invoiceDates(card, k);
+      return `<option value="${esc(k)}">Vence ${core.formatDate(due)} · fecha ${core.formatDate(closing).slice(0, 5)}${k === byDate ? ' (pela data)' : ''}</option>`;
+    }).join('');
+    sel.value = chosen;
   }
 
   function refreshRepeat() {
@@ -302,6 +317,7 @@ export function openTransactionForm(existing, preset = {}) {
   });
   formEl.addEventListener('change', (e) => {
     if (e.target.id === 'f-account') { accountTouched = true; refreshCard(); }
+    if (e.target.id === 'f-invoice') invoiceTouched = true;
     if (e.target.id === 'f-desc' && !existing) {
       const like = core.lastLike(state.transactions, e.target.value, form.type);
       if (like) applyLike(like);

@@ -112,6 +112,17 @@ test('compra no dia do fechamento entra na fatura que fecha nesse dia', () => {
   eq(core.invoiceDates({ closingDay: 31, dueDay: 10 }, '2026-02').closing, '2026-02-28', 'dia 31 em fevereiro');
 });
 
+test('compra no cartão com fatura escolhida no lançamento', () => {
+  const buy = tx({ amount: 1000, date: '2026-03-20', accountId: null, cardId: 'c', invoiceKey: '2026-03' });
+  eq(core.purchaseInvoiceKey(card, buy), '2026-03', 'vale a fatura escolhida, não a data');
+  eq(core.purchaseInvoiceKey(card, { ...buy, invoiceKey: undefined }), '2026-04', 'sem escolha, vale a data');
+  eq(core.invoiceInfo(card, [buy], '2026-03', '2026-03-20').total, 1000, 'entra na fatura escolhida');
+  eq(core.invoiceInfo(card, [buy], '2026-04', '2026-03-20').total, 0);
+  const parts = core.buildSeries(buy, 'installments', 3);
+  eq(parts.map((t) => t.invoiceKey), ['2026-03', '2026-04', '2026-05'], 'cada parcela na fatura seguinte');
+  eq(core.buildSeries({ ...buy, invoiceKey: undefined }, 'installments', 2).map((t) => t.invoiceKey), [undefined, undefined], 'sem escolha, nada é guardado');
+});
+
 test('situação da fatura: aberta, fechada, vencida e paga', () => {
   const buy = tx({ amount: 10000, date: '2026-02-10', accountId: null, cardId: 'c' });
   eq(core.invoiceInfo(card, [buy], '2026-03', '2026-03-01').status, 'open');

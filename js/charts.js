@@ -1,5 +1,5 @@
 // Gráficos simples em SVG, sem bibliotecas externas (funcionam offline).
-import { formatMoney } from './core.js?v=77';
+import { formatMoney } from './core.js?v=78';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

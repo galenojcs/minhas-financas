@@ -185,6 +185,8 @@ export function buildSeries(base, mode, count, today = todayISO()) {
       id: i === 0 ? base.id : uid(),
       amount,
       date,
+      // Compra no cartão com fatura escolhida: cada parcela vai para a fatura seguinte.
+      ...(base.invoiceKey ? { invoiceKey: shiftMonth(base.invoiceKey, i) } : {}),
       paid: i === 0 ? base.paid : date <= today && base.paid,
       seriesId,
       seriesMode: mode,
@@ -418,6 +420,10 @@ export function invoiceKeyFor(card, dateISO) {
   return dateISO > dayInMonth(key, card.closingDay) ? shiftMonth(key, 1) : key;
 }
 
+// Fatura de uma compra: a que foi escolhida no lançamento (invoiceKey) ou,
+// se nenhuma foi escolhida, a que a data da compra indica.
+export const purchaseInvoiceKey = (card, t) => t.invoiceKey || invoiceKeyFor(card, t.date);
+
 // due: vencimento · payBy: último dia para pagar sem atraso (próximo dia útil).
 export function invoiceDates(card, key) {
   const closing = dayInMonth(key, card.closingDay);
@@ -487,7 +493,7 @@ function buildCardInvoices(card, transactions, today, extraKeys = []) {
   };
   for (const t of transactions) {
     if (t.cardId !== card.id) continue;
-    if (isCardPurchase(t)) slot(invoiceKeyFor(card, t.date)).purchases.push(t);
+    if (isCardPurchase(t)) slot(purchaseInvoiceKey(card, t)).purchases.push(t);
     else if (t.type === 'invoice' && t.invoiceKey) slot(t.invoiceKey).payments.push(t);
   }
   for (const key of extraKeys) slot(key);
@@ -528,7 +534,7 @@ export const INVOICE_STATUS = {
 export function invoiceKeys(card, transactions) {
   const keys = new Set();
   for (const t of transactions) {
-    if (isCardPurchase(t) && t.cardId === card.id) keys.add(invoiceKeyFor(card, t.date));
+    if (isCardPurchase(t) && t.cardId === card.id) keys.add(purchaseInvoiceKey(card, t));
     if (t.type === 'invoice' && t.cardId === card.id) keys.add(t.invoiceKey);
   }
   return [...keys].sort();
@@ -692,7 +698,7 @@ export function planExpenses(transactions, cards, key, mode = 'purchase') {
     if (t.type !== 'expense') return false;
     const card = t.cardId && cardMap.get(t.cardId);
     if (card && mode === 'invoice') {
-      return monthKey(invoiceDates(card, invoiceKeyFor(card, t.date)).due) === key;
+      return monthKey(invoiceDates(card, purchaseInvoiceKey(card, t)).due) === key;
     }
     return monthKey(t.date) === key;
   });
