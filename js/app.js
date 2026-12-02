@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=63';
-import * as core from './core.js?v=63';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=63';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=63';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=63';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=63';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=63';
-import { load } from './data.js?v=63';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=63';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=63';
+import * as db from './db.js?v=64';
+import * as core from './core.js?v=64';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=64';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=64';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategories, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=64';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=64';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=64';
+import { load } from './data.js?v=64';
+import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=64';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=64';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -89,6 +89,12 @@ const VIEW_CLICKS = [
     const account = state.accounts.find((a) => a.id === el.dataset.account);
     return core.isInvestment(account) ? openInvestmentSheet(account) : openAccountForm(account);
   }],
+  ['[data-edit-card]', (el) => openCardForm(state.cards.find((c) => c.id === el.dataset.editCard))],
+  ['[data-add-card]', (el) => {
+    const card = state.cards.find((c) => c.id === el.dataset.addCard);
+    openTransactionForm(null, { type: 'expense', cardId: card.id, accountId: card.payAccountId || state.accounts[0].id });
+  }],
+  ['[data-cards-tab]', (el) => { state.cardsTab = el.dataset.cardsTab; render(); }],
   ['[data-card]', (el) => openCardSheet(el.dataset.card, el.dataset.invoice)],
   ['[data-go]', (el) => {
     if (el.dataset.filterGo) state.filter = el.dataset.filterGo;

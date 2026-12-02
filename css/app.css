@@ -1113,3 +1113,57 @@ button.sync-banner { cursor: pointer; }
   .tx-table .card-group-body .day { border-bottom: 0; }
   .tx-table .card-group-body .tx:hover { background: var(--line); }
 }
+
+/* Aba Cartões: grade de cartões com o painel ao lado (abaixo no celular). */
+.tabbar .side-only { display: none; }
+.cards-top { margin-bottom: 14px; }
+.cards-tabs { max-width: 360px; }
+.cards-layout { display: grid; gap: 14px; }
+.cards-side { display: grid; gap: 10px; }
+.cside { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; }
+.cside-txt { flex: 1; min-width: 0; }
+.cside-txt small { display: block; color: var(--muted); font-size: .8rem; }
+.cside-txt strong { display: block; font-size: 1.08rem; margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cside .kpi-ico { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #0f9f8f; }
+.cards-grid { display: grid; gap: 14px; align-content: start; }
+.cbox { margin: 0; padding: 14px 16px 6px; display: flex; flex-direction: column; border-top: 3px solid var(--card-color); }
+.cbox-head { display: flex; align-items: center; gap: 10px; }
+.cbox-head .ico { width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; }
+.cbox-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; }
+.cbox-head .icon-btn { font-size: .85rem; }
+.cbox-body {
+  display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 12px 0 10px;
+  border: 0; background: none; color: inherit; text-align: left; cursor: pointer;
+}
+.cbox-title { font-weight: 700; font-size: .85rem; display: flex; align-items: center; gap: 8px; }
+.cbox-title .badge { margin: 0; }
+.cbox-line { display: flex; justify-content: space-between; gap: 10px; font-size: .88rem; }
+.cbox-line span { color: var(--muted); }
+.cbox-limit { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
+.cbox-limit small { font-size: .74rem; color: var(--muted); }
+.cbox-limit-foot { display: flex; justify-content: space-between; }
+.cbox-foot { border-top: 1px solid var(--line); display: flex; justify-content: flex-end; padding: 4px 0 0; }
+.link-btn { border: 0; background: none; color: var(--primary); font-weight: 650; font-size: .82rem; padding: 10px 4px; cursor: pointer; text-transform: uppercase; letter-spacing: .02em; }
+.cbox-new {
+  align-items: center; justify-content: center; gap: 12px; min-height: 150px; padding: 20px;
+  border: 0; color: var(--primary); font-weight: 650; cursor: pointer; text-align: center;
+}
+.cbox-new .cbox-plus {
+  width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--primary);
+  display: grid; place-items: center; font-size: 1.6rem; font-weight: 400;
+}
+.cbox-new:hover, .cbox-body:hover { filter: brightness(1.08); }
+/* No celular o "Novo cartão" vai para o fim e fica baixinho. */
+@media (max-width: 1023px) {
+  .cbox-new { order: 1; flex-direction: row; min-height: 0; padding: 14px; }
+  .cbox-new .cbox-plus { width: 34px; height: 34px; font-size: 1.2rem; }
+}
+@media (min-width: 1024px) {
+  .tabbar .side-only { display: flex; }
+  #view[data-view="cards"] { max-width: 1120px; padding-inline: 28px; }
+  .cards-top { display: flex; justify-content: flex-end; }
+  .cards-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
+  .cards-side { order: 2; }
+  .cards-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .cbox-new { min-height: 210px; }
+}
