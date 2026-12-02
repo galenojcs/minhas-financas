@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=67';
-import { donut, bars, line } from './charts.js?v=67';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=67';
-import { syncReminderQueue } from './files.js?v=67';
-import { goalMini, viewGoals } from './goals-ui.js?v=67';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=67';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=67';
-import { txRow } from './rows.js?v=67';
+import * as core from './core.js?v=68';
+import { donut, bars, line } from './charts.js?v=68';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=68';
+import { syncReminderQueue } from './files.js?v=68';
+import { goalMini, viewGoals } from './goals-ui.js?v=68';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=68';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=68';
+import { txRow } from './rows.js?v=68';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -52,11 +52,17 @@ function renderView() {
 //   abertas: a fatura atual de cada cartão (ainda recebendo compras)
 //   fechadas: a última fatura que já fechou (a pagar, paga ou vencida)
 const INV_BADGE = { closed: 'warn', overdue: 'expense', paid: 'income', scheduled: 'warn', financed: '', empty: '', open: '' };
+// Fatura "aberta" do mês escolhido no Início: no mês de hoje é a que está
+// recebendo compras agora; em outro mês é a fatura que fecha naquele mês
+// (assim outubro mostra a de outubro, e não a de novembro).
+const homeOpenKey = (card, today) =>
+  (state.month === core.monthKey(today) ? core.invoiceKeyFor(card, today) : state.month);
 function homeCardsSection(today) {
   const closedTab = state.homeCardTab === 'closed';
+  const thisMonth = state.month === core.monthKey(today);
   let total = 0;
   const rows = state.cards.map((card) => {
-    const openKey = core.invoiceKeyFor(card, today);
+    const openKey = homeOpenKey(card, today);
     const key = closedTab ? core.shiftMonth(openKey, -1) : openKey;
     const inv = core.invoiceInfo(card, state.transactions, key, today);
     const covered = inv.paid + inv.credit;
@@ -75,7 +81,7 @@ function homeCardsSection(today) {
         ${closedTab && inv.total ? `<span class="badge ${INV_BADGE[inv.status] || ''}">${core.INVOICE_STATUS[inv.status]}</span>` : ''}
         ${covered && inv.total ? `<small>Fatura ${core.formatMoney(inv.total)} · pago ${core.formatMoney(inv.paid + inv.credit)}</small>` : ''}</span>
       <span class="ccard-amt ${paidOff ? 'income' : 'expense'}">${core.formatMoney(paidOff ? inv.total : amount)}</span>
-      ${!closedTab && usage.limit ? `<span class="ccard-limit"><span class="bar ${level}"><span style="width:${pct}%"></span></span>
+      ${!closedTab && thisMonth && usage.limit ? `<span class="ccard-limit"><span class="bar ${level}"><span style="width:${pct}%"></span></span>
         <span class="bottom"><span>${pct}% do limite</span><span>Disponível ${core.formatMoney(usage.available)}</span></span></span>` : ''}
     </button>`;
   }).join('');
@@ -142,7 +148,7 @@ export function viewHome() {
   const inv = core.investmentsTotal(state.accounts, state.transactions, state.month);
   // Faturas atuais dos cartões: o que ainda falta pagar (para o resumo).
   const cardsDue = state.cards.reduce((s, c) => {
-    const i = core.invoiceInfo(c, state.transactions, core.invoiceKeyFor(c, today), today);
+    const i = core.invoiceInfo(c, state.transactions, homeOpenKey(c, today), today);
     return s + (i.paid + i.credit ? i.remaining : i.total);
   }, 0);
   // Cada bloco tem a ordem do celular (uma coluna); no computador os blocos

@@ -1,7 +1,7 @@
 // Leitura de extratos bancários (CSV e OFX). Funções puras, sem tela:
 // devolvem uma lista de { date, amount, description, importId }, em que
 // amount é em centavos, positivo = entrada e negativo = saída.
-import { parseAmount, normalizeText } from './core.js?v=67';
+import { parseAmount, normalizeText } from './core.js?v=68';
 
 // Arquivos de bancos brasileiros costumam vir em Windows-1252 (Latin-1).
 export function decodeText(buffer) {
