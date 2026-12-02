@@ -596,6 +596,40 @@ export function expensesByCategory(transactions, categories, type = 'expense') {
     .sort((a, b) => b.total - a.total);
 }
 
+// "Meu desempenho" de um mês: quanto guardou da renda, o balanço comparado
+// ao mês anterior, o peso das despesas fixas (fixo mensal, já pagas) e as
+// categorias com mais gasto (a principal comparada à média dos 12 meses antes).
+export function monthPerformance(transactions, categories, key) {
+  const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+  const txs = byMonth(transactions, key);
+  const { income, expense, balance } = summarize(txs);
+  const prevBalance = summarize(byMonth(transactions, shiftMonth(key, -1))).balance;
+  const fixed = txs.filter((t) => t.type === 'expense' && t.paid && t.seriesMode === 'monthly')
+    .reduce((s, t) => s + spentValue(t), 0);
+  const cats = expensesByCategory(txs, categories);
+  let top = null;
+  if (cats.length) {
+    const c = cats[0];
+    const past = [];
+    for (let i = 1; i <= 12; i += 1) {
+      const m = shiftMonth(key, -i);
+      const v = byMonth(transactions, m).filter((t) => t.type === 'expense' && t.categoryId === c.categoryId)
+        .reduce((s, t) => s + spentValue(t), 0);
+      if (v > 0) past.push(v);
+    }
+    const avg = past.length ? Math.round(past.reduce((s, v) => s + v, 0) / past.length) : 0;
+    top = { ...c, pctIncome: pct(c.total, income), avg, vsAvg: avg ? Math.round(((c.total - avg) / avg) * 100) : null };
+  }
+  return {
+    income, expense, balance, prevBalance,
+    savedPct: income > 0 ? Math.round((balance / income) * 100) : null,
+    balanceChange: prevBalance ? Math.round(((balance - prevBalance) / Math.abs(prevBalance)) * 100) : null,
+    fixed, fixedPct: pct(fixed, income),
+    top,
+    others: cats.slice(1, 4).map((c) => ({ ...c, pct: pct(c.total, expense) })),
+  };
+}
+
 // Para cada categoria de despesa com limite: quanto foi gasto e quanto resta.
 export function budgetStatus(monthTransactions, categories, budgets) {
   const spent = new Map(expensesByCategory(monthTransactions, categories).map((r) => [r.categoryId, r.total]));

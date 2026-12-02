@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=71';
-import { donut, bars, line } from './charts.js?v=71';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=71';
-import { syncReminderQueue } from './files.js?v=71';
-import { goalMini, viewGoals } from './goals-ui.js?v=71';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=71';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=71';
-import { txRow } from './rows.js?v=71';
+import * as core from './core.js?v=72';
+import { donut, bars, line } from './charts.js?v=72';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=72';
+import { syncReminderQueue } from './files.js?v=72';
+import { goalMini, viewGoals } from './goals-ui.js?v=72';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=72';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=72';
+import { txRow } from './rows.js?v=72';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -41,7 +41,7 @@ function renderView() {
   $('#next-month').style.visibility = monthNav ? '' : 'hidden';
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.view === state.view));
-  const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, cards: viewCards, reports: viewReports, goals: viewGoals, bosses: viewBosses, categories: viewCategories };
+  const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, cards: viewCards, reports: viewReports, goals: viewGoals, bosses: viewBosses, categories: viewCategories, performance: viewPerformance };
   // Durante o desenho os dados não mudam: as faturas são calculadas uma vez.
   core.withCache(() => {
     $('#view').dataset.view = state.view; // o CSS alarga o Início no computador
@@ -603,6 +603,64 @@ export function viewAccounts() {
     </div>`;
 }
 
+// ---- Meu desempenho ------------------------------------------------------
+// Um resumo do mês escolhido em frases: economia, balanço e categorias.
+export function viewPerformance() {
+  const p = core.monthPerformance(state.transactions, state.categories, state.month);
+  const month = core.monthLabel(state.month).split(' ')[0].toLowerCase();
+  const money = (v) => `<b>${core.formatMoney(v)}</b>`;
+  const link = (attrs, label) => `<button type="button" class="perf-link" ${attrs}>${label} →</button>`;
+  const art = (emoji, color = 'var(--primary)') => `<span class="perf-art" style="--art:${color}" aria-hidden="true"><span>${emoji}</span></span>`;
+  const step = (title, body) => `<section class="perf-step"><h3 class="perf-title"><span class="perf-dot"></span>${title}</h3>${body}</section>`;
+  if (!p.income && !p.expense) {
+    return `<p class="perf-intro muted">Baseado nos seus gastos e receitas, este é o seu desempenho em ${month}.</p>
+      <section class="card">${emptyState('🏅', `Nenhum lançamento em ${esc(core.monthLabel(state.month).toLowerCase())}.`)}</section>`;
+  }
+
+  const saved = p.savedPct === null
+    ? `Você não teve receitas em ${month}, então não dá para medir quanto guardou.`
+    : p.savedPct >= 0
+      ? `Você economizou <b class="income">${p.savedPct}%</b> dos seus ganhos.`
+      : `Você gastou <b class="expense">${-p.savedPct}%</b> a mais do que ganhou.`;
+  const savedArt = p.savedPct === null ? art('💤', '#8a8f98') : p.savedPct >= 20 ? art('🌱', 'var(--income)') : p.savedPct >= 0 ? art('🪴', '#3b82f6') : art('🥀', 'var(--expense)');
+
+  const diff = p.balanceChange;
+  const compare = diff === null ? ''
+    : `, <b class="${diff >= 0 ? 'income' : 'expense'}">${Math.abs(diff)}% a ${diff >= 0 ? 'mais' : 'menos'}</b> que no mês anterior`;
+
+  let catBody = '';
+  if (p.top) {
+    const avgTxt = p.top.vsAvg === null ? 'É a primeira vez que essa categoria aparece nos últimos 12 meses.'
+      : `Seu gasto médio nela é de ${money(p.top.avg)} por mês, e neste mês foi <b class="${p.top.vsAvg > 0 ? 'expense' : 'income'}">${Math.abs(p.top.vsAvg)}% ${p.top.vsAvg > 0 ? 'acima' : 'abaixo'}</b> da média.`;
+    catBody = `<div class="card perf-card">
+        <div class="perf-txt">
+          <p>Sua categoria com mais gastos neste mês é <b>${esc(p.top.icon)} ${esc(p.top.name)}</b>.</p>
+          <p>${p.income ? `Você gastou <b>${p.top.pctIncome}%</b> da sua receita nessa categoria (${money(p.top.total)}).` : `Você gastou ${money(p.top.total)} nessa categoria.`}</p>
+          <p>${avgTxt}</p>
+          <p class="muted small">* A média considera até os últimos 12 meses com gastos na categoria.</p>
+          ${link('data-go="reports" data-report-go="categories"', 'Ver despesas por categoria')}
+        </div>${art(esc(p.top.icon), core.safeColor(p.top.color))}</div>
+      ${p.others.length ? `<div class="card perf-card">
+        <div class="perf-txt"><p>Suas outras categorias com mais gastos foram:</p>
+          <ul class="perf-list">${p.others.map((o) => `<li><span class="dot" style="background:${core.safeColor(o.color)}"></span>${esc(o.icon)} ${esc(o.name)} <b>${o.pct}%</b></li>`).join('')}</ul>
+          <p class="muted small">Porcentagem do total de despesas do mês.</p></div>
+        <span class="perf-art perf-art-multi" aria-hidden="true">${p.others.map((o) => `<span style="--art:${core.safeColor(o.color)}">${esc(o.icon)}</span>`).join('')}</span></div>` : ''}`;
+  }
+
+  return `<p class="perf-intro muted">Baseado nos seus gastos e receitas, este é o seu desempenho em ${month}.</p>
+    <div class="perf">
+    ${step('Economia', `<div class="card perf-card"><div class="perf-txt"><p class="perf-big">${saved}</p>
+      <p class="muted small">Receitas ${core.formatMoney(p.income)} · despesas ${core.formatMoney(p.expense)}</p>
+      ${link('data-go="reports" data-report-go="monthly"', 'Ver relatório mensal')}</div>${savedArt}</div>`)}
+    ${step('Balanço mensal', `<div class="card perf-card"><div class="perf-txt">
+      <p class="perf-big">Em ${month}, seu balanço mensal foi de <b class="${p.balance >= 0 ? 'income' : 'expense'}">${core.formatMoney(p.balance)}</b>${compare}.</p>
+      <p>${p.income ? `Você gastou <b>${p.fixedPct}%</b> das suas receitas em despesas fixas pagas (${money(p.fixed)}).` : `Despesas fixas pagas: ${money(p.fixed)}.`}</p>
+      ${link('data-go="reports" data-report-go="monthly"', 'Ver gráfico de balanço mensal')}</div>
+      ${art(p.balance >= 0 ? '📈' : '📉', p.balance >= 0 ? 'var(--income)' : 'var(--expense)')}</div>`)}
+    ${p.top ? step('Categorias', catBody) : ''}
+    </div>`;
+}
+
 // ---- Categorias -----------------------------------------------------------
 // Tabela por tipo (despesas ou receitas): nome, ícone, cor e ações.
 export function viewCategories() {
@@ -782,6 +840,7 @@ export function viewSettings() {
       ${item('categories', '🏷️', 'Categorias', 'Criar, editar ou remover categorias')}
       ${item('plan-edit', '🎯', 'Planejamento do mês', 'Renda, meta de economia e limites por categoria')}
       ${item('reports', '📊', 'Relatórios', 'Por categoria, por dia, mensal e por tag')}
+      ${item('performance', '🏅', 'Meu desempenho', 'Economia, balanço e categorias de cada mês')}
       ${item('goals', '🏆', 'Objetivos', 'Metas de economia com valor e prazo')}
       ${item('bosses', '⚔️', 'Chefões (dívidas)', 'Derrote empréstimos, consignados e faturas atrasadas')}
       ${item('reminders', '🔔', 'Lembretes', `Contas que vencem em ${state.reminders.days ? `até ${state.reminders.days} dia(s)` : 'no dia'}${state.reminders.notify ? ' · notificações ligadas' : ''}`)}

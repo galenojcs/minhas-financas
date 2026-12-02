@@ -2,10 +2,10 @@
 // versões antigas. Fica fora do app.js porque o app.js inicia o app ao ser
 // importado: assim files.js e sync-ui.js podem recarregar os dados sem
 // depender do ponto de entrada (e sem dependência circular).
-import * as db from './db.js?v=71';
-import * as core from './core.js?v=71';
-import { GOOGLE_CLIENT_ID } from './config.js?v=71';
-import { state } from './ui.js?v=71';
+import * as db from './db.js?v=72';
+import * as core from './core.js?v=72';
+import { GOOGLE_CLIENT_ID } from './config.js?v=72';
+import { state } from './ui.js?v=72';
 
 // touchDefaults: depois de "Apagar todos os dados", os padrões recriados
 // precisam valer mais que as exclusões (senão a sincronização os apagaria).

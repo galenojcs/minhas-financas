@@ -673,6 +673,26 @@ test('melhor cartão para comprar hoje', () => {
   eq([best.card.id, best.days, best.due], ['k2', 40, '2027-01-08']);
 });
 
+test('meu desempenho do mês', () => {
+  const cats = [{ id: 'c1', name: 'Mercado', type: 'expense' }, { id: 'c2', name: 'Lazer', type: 'expense' }, { id: 'c3', name: 'Casa', type: 'expense' }];
+  const txs = [
+    tx({ type: 'income', amount: 10000, date: '2026-03-05', categoryId: 'sal' }),
+    tx({ amount: 3000, date: '2026-03-06', categoryId: 'c1' }),
+    tx({ amount: 1000, date: '2026-03-07', categoryId: 'c2' }),
+    tx({ amount: 2000, date: '2026-03-08', categoryId: 'c3', seriesId: 's', seriesMode: 'monthly' }),
+    tx({ amount: 2000, date: '2026-01-06', categoryId: 'c1' }),
+    tx({ type: 'income', amount: 5000, date: '2026-02-05', categoryId: 'sal' }),
+    tx({ amount: 3000, date: '2026-02-06', categoryId: 'c2' }),
+  ];
+  const p = core.monthPerformance(txs, cats, '2026-03');
+  eq([p.income, p.expense, p.balance, p.savedPct], [10000, 6000, 4000, 40]);
+  eq([p.prevBalance, p.balanceChange], [2000, 100], 'balanço dobrou em relação a fevereiro');
+  eq([p.fixed, p.fixedPct], [2000, 20], 'fixo mensal pago conta como despesa fixa');
+  eq([p.top.name, p.top.pctIncome, p.top.avg, p.top.vsAvg], ['Mercado', 30, 2000, 50]);
+  eq(p.others.map((o) => [o.name, o.pct]), [['Casa', 33], ['Lazer', 17]]);
+  eq(core.monthPerformance([], cats, '2026-03').savedPct, null, 'sem receita não há porcentagem');
+});
+
 // ---- Desempenho (análise da frente 6) -----------------------------------
 
 test('junção: fotos iguais não contam como mudança', () => {

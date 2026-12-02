@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=71';
-import * as core from './core.js?v=71';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=71';
-import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=71';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=71';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=71';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=71';
-import { load } from './data.js?v=71';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=71';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=71';
+import * as db from './db.js?v=72';
+import * as core from './core.js?v=72';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=72';
+import { exportBackup, importBackup, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=72';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=72';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=72';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=72';
+import { load } from './data.js?v=72';
+import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=72';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=72';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -55,6 +55,7 @@ const ACTIONS = {
   'check-update': () => checkForUpdate(),
   'list-more': () => { showMoreResults(); $('#list-results').innerHTML = listResultsHtml(); },
   reports: () => goTo('reports'),
+  performance: () => goTo('performance'),
   goals: () => goTo('goals'),
   bosses: () => goTo('bosses'),
   'plan-new': () => openPlanWizard(state.month),
