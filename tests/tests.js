@@ -44,6 +44,16 @@ test('parseAmount entende os formatos brasileiros', () => {
   ok(Number.isNaN(core.parseAmount('')), 'vazio vira NaN');
 });
 
+test('olho fechado esconde os valores (menos com reveal)', () => {
+  core.setValuesHidden(true);
+  try {
+    eq(core.formatMoney(123456), 'R$ •••••');
+    eq(core.formatMoney(-500), 'R$ •••••');
+    eq(core.formatMoney(123456, true).replace(/\s/g, ' '), 'R$ 1.234,56');
+  } finally { core.setValuesHidden(false); }
+  eq(core.formatMoney(500).replace(/\s/g, ' '), 'R$ 5,00');
+});
+
 test('formatMoney usa real com vírgula', () => {
   eq(core.formatMoney(123456).replace(/\s/g, ' '), 'R$ 1.234,56');
   eq(core.formatMoney(-500).replace(/\s/g, ' '), '− R$ 5,00');

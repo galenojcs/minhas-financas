@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=80';
-import * as core from './core.js?v=80';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=80';
-import { exportBackup, importBackup, openHomeSettings, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=80';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=80';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=80';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=80';
-import { load } from './data.js?v=80';
-import { $, closeSheet, emptyState, render, setTheme, state, toast } from './ui.js?v=80';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=80';
+import * as db from './db.js?v=81';
+import * as core from './core.js?v=81';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=81';
+import { exportBackup, importBackup, openHomeSettings, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=81';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=81';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=81';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=81';
+import { load } from './data.js?v=81';
+import { $, closeSheet, emptyState, initHideValues, render, setTheme, state, toast, toggleHideValues } from './ui.js?v=81';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=81';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -147,6 +147,7 @@ function handleViewClick(e) {
 export function bind() {
   $('#prev-month').addEventListener('click', () => { state.month = core.shiftMonth(state.month, -1); render(); });
   $('#next-month').addEventListener('click', () => { state.month = core.shiftMonth(state.month, 1); render(); });
+  $('#toggle-values').addEventListener('click', toggleHideValues);
   $('#add-btn').addEventListener('click', () => openTransactionForm());
   $('#sheet-backdrop').addEventListener('click', closeSheet);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
@@ -202,6 +203,7 @@ export function openFromShortcut() {
 export async function start() {
   window.addEventListener('error', (e) => showUnexpectedError(e.error || e.message));
   window.addEventListener('unhandledrejection', (e) => showUnexpectedError(e.reason));
+  initHideValues();
   bind();
   try {
     await load();

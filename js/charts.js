@@ -1,5 +1,5 @@
 // Gráficos simples em SVG, sem bibliotecas externas (funcionam offline).
-import { formatMoney } from './core.js?v=80';
+import { formatMoney, valuesAreHidden } from './core.js?v=81';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -39,6 +39,7 @@ export function donut(rows, size = 132) {
 
 // Valor abreviado para eixos: 1.200 → "1,2 mil"
 function shortMoney(cents) {
+  if (valuesAreHidden()) return '•••';
   const v = cents / 100;
   if (v >= 1000) return `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil`;
   return v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });

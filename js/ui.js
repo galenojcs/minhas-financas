@@ -1,6 +1,6 @@
 // Estado do app e peças de interface usadas por todas as telas
 // (painel inferior, aviso rápido, formatação).
-import * as core from './core.js?v=80';
+import * as core from './core.js?v=81';
 
 export const $ = (sel) => document.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -169,6 +169,42 @@ export async function shareFile(blob, name, title) {
 }
 
 // ---- Backup -------------------------------------------------------------
+
+// ---- Olho: mostrar ou esconder os valores --------------------------------
+// Guardado só neste aparelho: quem fechou o olho abre o app já com os valores escondidos.
+export const HIDE_VALUES_KEY = 'financas-hide-values';
+const EYE_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_CLOSED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+
+export function initHideValues() {
+  let on = false;
+  try { on = localStorage.getItem(HIDE_VALUES_KEY) === '1'; } catch { /* sem localStorage: começa aberto */ }
+  core.setValuesHidden(on);
+  paintEye();
+}
+
+export function toggleHideValues() {
+  const on = !core.valuesAreHidden();
+  core.setValuesHidden(on);
+  try {
+    if (on) localStorage.setItem(HIDE_VALUES_KEY, '1');
+    else localStorage.removeItem(HIDE_VALUES_KEY);
+  } catch { /* só não lembra na próxima vez */ }
+  paintEye();
+  render();
+}
+
+function paintEye() {
+  const b = document.getElementById('toggle-values');
+  if (!b) return;
+  const on = core.valuesAreHidden();
+  b.innerHTML = on ? EYE_CLOSED : EYE_OPEN;
+  b.setAttribute('aria-pressed', String(on));
+  const label = on ? 'Mostrar os valores' : 'Esconder os valores';
+  b.setAttribute('aria-label', label);
+  b.title = label;
+  document.body.classList.toggle('values-hidden', on);
+}
 
 export const THEME_KEY = 'financas-theme';
 export const currentTheme = () => {

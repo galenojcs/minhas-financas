@@ -32,8 +32,17 @@ export function uid() {
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
+// Olho da barra do topo fechado: os valores aparecem como "R$ •••••"
+// (privacidade). A busca e os campos de digitar continuam com o valor real.
+let valuesHidden = false;
+export const MASKED_MONEY = 'R$ •••••';
+export function setValuesHidden(on) { valuesHidden = !!on; }
+export const valuesAreHidden = () => valuesHidden;
+
 // Negativo sai como "− R$ 5,00" (sinal de menos e espaço), igual às linhas.
-export function formatMoney(cents) {
+// reveal = true ignora o olho fechado (texto da busca, por exemplo).
+export function formatMoney(cents, reveal = false) {
+  if (valuesHidden && !reveal) return MASKED_MONEY;
   const v = (cents || 0) / 100;
   return v < 0 ? `− ${money.format(-v)}` : money.format(v);
 }
