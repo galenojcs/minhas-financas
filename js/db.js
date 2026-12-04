@@ -18,7 +18,7 @@ function initialDbName() {
   return 'financas';
 }
 let DB_NAME = initialDbName();
-const DB_VERSION = 8;
+const DB_VERSION = 9;
 export const dbName = () => DB_NAME;
 
 export async function useDatabase(name) {
@@ -106,6 +106,11 @@ function openDb() {
       // Versão 8: perfil do jogador { id: 'hero', hero, name }.
       if (!db.objectStoreNames.contains('profile')) {
         db.createObjectStore('profile', { keyPath: 'id' });
+      }
+      // Versão 9: fila de comprovantes deste aparelho { key, txId, action, blob, ... }:
+      // arquivos esperando subir para o Drive (ou ir para a lixeira dele).
+      if (!db.objectStoreNames.contains('receipts')) {
+        db.createObjectStore('receipts', { keyPath: 'key' });
       }
       // Dados que já existiam antes da sincronização recebem updatedAt = 1:
       // assim valem mais que os padrões (updatedAt = 0) de um aparelho novo.

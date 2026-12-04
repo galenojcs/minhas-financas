@@ -1,11 +1,12 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=81';
-import * as core from './core.js?v=81';
+import * as db from './db.js?v=82';
+import * as core from './core.js?v=82';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=81';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=81';
-import { txRow } from './rows.js?v=81';
+import { afterHit, openDebtForm } from './arena.js?v=82';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=82';
+import { txRow } from './rows.js?v=82';
+import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=82';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
@@ -57,6 +58,7 @@ function transactionFormHtml(form, existing, tagSuggest) {
           <input id="f-count" type="number" min="2" max="120" value="2" inputmode="numeric" aria-label="Quantidade de meses" hidden>
         </div>
         <p class="muted small" id="f-repeat-hint"></p></div>`}
+      ${receiptFieldHtml(existing)}
       <div class="errors" id="f-errors"></div>
       <button class="btn" type="submit">Salvar</button>
       ${existing ? `<button class="btn danger" type="button" id="f-delete">Excluir lançamento</button>
@@ -66,7 +68,7 @@ function transactionFormHtml(form, existing, tagSuggest) {
 }
 
 // Lê o formulário de lançamento, valida e salva (com a série, se repetir).
-async function saveTransactionForm(form, existing) {
+async function saveTransactionForm(form, existing, receipt) {
   const transfer = form.type === 'transfer';
   const source = $('#f-account').value;
   const cardId = source.startsWith('card:') ? source.slice(5) : null;
@@ -101,6 +103,9 @@ async function saveTransactionForm(form, existing) {
     records = core.buildSeries(record, mode, count);
     if (cardId) records.forEach((r) => { r.paid = true; });
   }
+  // Comprovante: só no primeiro lançamento da série (é o da compra/pagamento).
+  records.slice(1).forEach((r) => { delete r.receipt; });
+  await applyReceipt(records[0], receipt.choice, existing);
   await db.putMany('transactions', records);
   const ids = new Set(records.map((r) => r.id));
   state.transactions = state.transactions.filter((x) => !ids.has(x.id)).concat(records);
@@ -116,6 +121,7 @@ async function deleteTransaction(existing, { andNext = false } = {}) {
     : [existing.id];
   const question = andNext ? `Excluir ${ids.length} lançamento(s) desta série (este e os próximos)?` : 'Excluir este lançamento?';
   if (!confirm(question)) return;
+  await forgetReceipts(state.transactions.filter((x) => ids.includes(x.id)));
   await db.removeMany('transactions', ids);
   state.transactions = state.transactions.filter((x) => !ids.includes(x.id));
   closeSheet(); render();
@@ -305,6 +311,7 @@ export function openTransactionForm(existing, preset = {}) {
 
   refreshType();
   refreshTagChips();
+  const receipt = bindReceiptField(existing);
   if (!existing) focusSoon('#f-amount');
 
   formEl.addEventListener('input', (e) => {
@@ -382,7 +389,7 @@ export function openTransactionForm(existing, preset = {}) {
 
   formEl.addEventListener('submit', (e) => {
     e.preventDefault();
-    saveTransactionForm(form, existing);
+    saveTransactionForm(form, existing, receipt);
   });
 }
 
@@ -716,11 +723,13 @@ export function openPayInvoice(card, key) {
         <div class="field"><label for="p-date">Data</label>
           <input id="p-date" type="date" value="${today}"></div>
       </div>
+      ${receiptFieldHtml()}
       <div class="errors" id="p-errors"></div>
       <button class="btn" type="submit">Confirmar pagamento</button>
       <button class="btn secondary" type="button" id="p-back">Voltar</button>
     </form>`);
   $('#p-back').addEventListener('click', () => openCardSheet(card.id, key));
+  const receipt = bindReceiptField(null);
   $('#pay-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const record = core.invoicePayment(card, key, {
@@ -728,6 +737,7 @@ export function openPayInvoice(card, key) {
     });
     const errors = core.validateTransaction(record);
     if (errors.length) { $('#p-errors').innerHTML = errors.map(esc).join('<br>'); return; }
+    await applyReceipt(record, receipt.choice);
     await db.put('transactions', record);
     state.transactions.push(record);
     render();
@@ -746,13 +756,27 @@ export function openInvoicePaymentDetail(t) {
       <div><small>${t.financed ? 'Parcelamento' : 'Conta'}</small><strong>${esc(t.financed ? debt?.name || 'Dívida removida' : accById(t.accountId).name)}</strong></div>
     </div>
     <p class="small">Fatura de ${esc(core.monthLabel(t.invoiceKey).toLowerCase())} do cartão ${esc(card.icon)} ${esc(card.name)}.</p>
+    ${t.financed ? '' : receiptFieldHtml(t)}
     ${t.financed ? '<p class="muted small">O banco quitou esta fatura com um parcelamento: agora quem você paga são as parcelas do chefão. Para desfazer, exclua a dívida na Arena.</p>' : ''}
     <button class="btn secondary" type="button" id="ip-open">Ver fatura</button>
-    ${t.financed ? '' : '<button class="btn danger" type="button" id="ip-delete">Excluir pagamento</button>'}
+    ${t.financed ? '' : `<button class="btn" type="button" id="ip-save" hidden>Salvar comprovante</button>
+      <button class="btn danger" type="button" id="ip-delete">Excluir pagamento</button>`}
     <button class="btn secondary" type="button" data-close>Fechar</button>`);
   $('#ip-open').addEventListener('click', () => openCardSheet(t.cardId, t.invoiceKey));
+  if (!t.financed) {
+    // O botão "Salvar" só aparece depois de anexar, trocar ou remover.
+    const receipt = bindReceiptField(t, { onChange: (choice) => { $('#ip-save').hidden = !choice; } });
+    $('#ip-save').addEventListener('click', async () => {
+      const record = { ...t };
+      await applyReceipt(record, receipt.choice, t);
+      await db.put('transactions', record);
+      state.transactions = state.transactions.map((x) => (x.id === t.id ? record : x));
+      closeSheet(); render(); toast('Comprovante salvo');
+    });
+  }
   $('#ip-delete')?.addEventListener('click', async () => {
     if (!confirm('Excluir este pagamento? A fatura volta a ficar em aberto.')) return;
+    await forgetReceipts([t]);
     await db.remove('transactions', t.id);
     state.transactions = state.transactions.filter((x) => x.id !== t.id);
     closeSheet(); render(); toast('Pagamento excluído');

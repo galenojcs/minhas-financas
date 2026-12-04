@@ -1335,3 +1335,12 @@ svg.i { width: 18px; height: 18px; display: block; }
 .perf-mini { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; color: var(--text); cursor: pointer; }
 .perf-mini > span:nth-child(2) { flex: 1; display: grid; gap: 2px; }
 .perf-mini-ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 1.4rem; background: color-mix(in srgb, var(--income) 20%, transparent); }
+
+/* Comprovante do lançamento */
+.receipt-field .rc-add { width: 100%; margin: 0; }
+.rc-chip { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.rc-chip .rc-ico { font-size: 1.4rem; flex: none; }
+.rc-chip .rc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rc-chip .rc-name small { display: block; font-weight: 400; color: var(--muted); white-space: normal; }
+.rc-chip .chip { flex: none; text-decoration: none; color: inherit; padding: 6px 10px; }
+.rc-mark { font-size: .85em; }

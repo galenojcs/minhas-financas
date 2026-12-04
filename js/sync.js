@@ -1,11 +1,14 @@
 // Sincronização com o Google Drive do próprio usuário.
 // Os dados ficam num arquivo da pasta escondida "appDataFolder": só este
 // app enxerga, e o arquivo não aparece entre os arquivos do Drive.
-import { SYNC_STORES, keyOf } from './db.js?v=81';
-import { dedupeSnapshot } from './core.js?v=81';
+import { SYNC_STORES, keyOf } from './db.js?v=82';
+import { dedupeSnapshot } from './core.js?v=82';
 
 const FILE_NAME = 'financas-sync.json';
-const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
+// drive.file: só os arquivos que o próprio app criou (os comprovantes, numa
+// pasta visível do Drive). O resto do Drive continua fora do alcance do app.
+const FILES_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const SCOPE = `https://www.googleapis.com/auth/drive.appdata ${FILES_SCOPE} openid email`;
 const TOMBSTONE_DAYS = 365;
 
 // ---- Juntar os dados (função pura) --------------------------------------
@@ -134,7 +137,13 @@ export async function requestToken(clientId, { consent = false, hint = '' } = {}
         if (!google.accounts.oauth2.hasGrantedAllScopes(resp, 'https://www.googleapis.com/auth/drive.appdata')) {
           return reject(new AuthError('É preciso permitir o acesso ao Google Drive para sincronizar.'));
         }
-        resolve({ token: resp.access_token, expiresAt: Date.now() + (Number(resp.expires_in) - 60) * 1000 });
+        // files: a pessoa deixou o app guardar os comprovantes (ela pode
+        // desmarcar essa permissão na janela do Google).
+        resolve({
+          token: resp.access_token,
+          expiresAt: Date.now() + (Number(resp.expires_in) - 60) * 1000,
+          files: google.accounts.oauth2.hasGrantedAllScopes(resp, FILES_SCOPE),
+        });
       },
       error_callback: (err) => reject(new AuthError(
         err.type === 'popup_closed' ? 'A janela do Google foi fechada.'
@@ -249,4 +258,73 @@ export async function downloadCopy(token, fileId) {
 export async function deleteFile(token, fileId) {
   const res = await api(token, `https://www.googleapis.com/drive/v3/files/${fileId}`, { method: 'DELETE' });
   if (!res.ok && res.status !== 404) throw new Error(`Erro ao apagar do Drive (${res.status}).`);
+}
+
+// ---- Comprovantes (pasta visível do Drive) ------------------------------
+
+const FOLDER = 'application/vnd.google-apps.folder';
+const folderCache = new Map();
+const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+// Acha (ou cria) a pasta `name` dentro de `parent`. Devolve o id.
+async function ensureFolder(token, name, parent) {
+  const key = `${parent}/${name}`;
+  if (folderCache.has(key)) return folderCache.get(key);
+  const query = encodeURIComponent(`name='${q(name)}' and '${q(parent)}' in parents and mimeType='${FOLDER}' and trashed=false`);
+  const res = await api(token, `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id)&orderBy=createdTime&pageSize=1`);
+  if (!res.ok) throw new Error(`Erro ao procurar a pasta no Drive (${res.status}).`);
+  let id = (await res.json()).files?.[0]?.id;
+  if (!id) {
+    const made = await api(token, 'https://www.googleapis.com/drive/v3/files?fields=id', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
+    });
+    if (!made.ok) throw new Error(`Erro ao criar a pasta no Drive (${made.status}).`);
+    id = (await made.json()).id;
+  }
+  folderCache.set(key, id);
+  return id;
+}
+
+// Pasta do mês (cria as que faltarem). folders: core.receiptFolders(data).
+export async function receiptFolder(token, folders) {
+  let parent = 'root';
+  for (const name of folders) parent = await ensureFolder(token, name, parent);
+  return parent;
+}
+
+// Envia o arquivo para a pasta. Devolve o id do arquivo.
+export async function uploadReceipt(token, folderId, name, blob) {
+  const boundary = `financas${Date.now()}`;
+  const meta = JSON.stringify({ name, parents: [folderId] });
+  const body = new Blob([
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n`,
+    `--${boundary}\r\nContent-Type: ${blob.type || 'application/octet-stream'}\r\n\r\n`, blob, `\r\n--${boundary}--`,
+  ]);
+  const res = await api(token, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+    method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body,
+  });
+  if (!res.ok) throw new Error(`Erro ao enviar o comprovante (${res.status}).`);
+  return (await res.json()).id;
+}
+
+// Leva o arquivo para outra pasta (o lançamento mudou de mês).
+export async function moveFile(token, fileId, folderId) {
+  const info = await api(token, `https://www.googleapis.com/drive/v3/files/${fileId}?fields=parents`);
+  if (info.status === 404) return false;
+  if (!info.ok) throw new Error(`Erro ao mover o comprovante (${info.status}).`);
+  const from = ((await info.json()).parents || []).join(',');
+  const res = await api(token, `https://www.googleapis.com/drive/v3/files/${fileId}?addParents=${folderId}&removeParents=${from}&fields=id`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`Erro ao mover o comprovante (${res.status}).`);
+  return res.ok;
+}
+
+// Manda para a lixeira do Drive (dá para recuperar por 30 dias).
+export async function trashFile(token, fileId) {
+  const res = await api(token, `https://www.googleapis.com/drive/v3/files/${fileId}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }),
+  });
+  if (!res.ok && res.status !== 404 && res.status !== 403) throw new Error(`Erro ao apagar o comprovante (${res.status}).`);
 }

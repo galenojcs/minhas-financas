@@ -1,9 +1,9 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=81';
-import * as core from './core.js?v=81';
-import * as statement from './statement.js?v=81';
-import { load } from './data.js?v=81';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=81';
+import * as db from './db.js?v=82';
+import * as core from './core.js?v=82';
+import * as statement from './statement.js?v=82';
+import { load } from './data.js?v=82';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=82';
 
 export async function exportBackup() {
   const data = await db.exportAll();
@@ -31,7 +31,7 @@ export function openExportCSV() {
 }
 
 export async function exportCSV(txs, label) {
-  const rows = [['Data', 'Descrição', 'Tipo', 'Categoria', 'Conta', 'Cartão', 'Conta de destino', 'Valor', 'Situação', 'Parcela', 'Tags']];
+  const rows = [['Data', 'Descrição', 'Tipo', 'Categoria', 'Conta', 'Cartão', 'Conta de destino', 'Valor', 'Situação', 'Parcela', 'Tags', 'Comprovante']];
   for (const t of [...txs].sort((a, b) => a.date.localeCompare(b.date))) {
     const signed = t.type === 'expense' || t.type === 'invoice' ? -t.amount : t.amount;
     rows.push([
@@ -43,6 +43,7 @@ export async function exportCSV(txs, label) {
       core.centsToDecimal(signed),
       core.isCardPurchase(t) ? 'Cartão' : t.paid ? 'Pago' : 'Pendente',
       core.seriesLabel(t) || '', core.csvText((t.tags || []).join(', ')),
+      core.receiptLink(t.receipt) || (t.receipt ? 'aguardando envio' : ''),
     ]);
   }
   // O "BOM" no início faz o Excel reconhecer os acentos.

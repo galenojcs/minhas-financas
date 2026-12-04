@@ -1,12 +1,13 @@
 // Arena: o herói e os chefões (dívidas).
-import * as db from './db.js?v=81';
-import * as core from './core.js?v=81';
-import * as art from './bosses-art.js?v=81';
-import * as hero from './hero.js?v=81';
-import * as heroArt from './hero-art.js?v=81';
-import { openTransactionForm, togglePaid } from './forms.js?v=81';
-import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=81';
-import { txRow } from './rows.js?v=81';
+import * as db from './db.js?v=82';
+import * as core from './core.js?v=82';
+import * as art from './bosses-art.js?v=82';
+import * as hero from './hero.js?v=82';
+import * as heroArt from './hero-art.js?v=82';
+import { openTransactionForm, togglePaid } from './forms.js?v=82';
+import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=82';
+import { txRow } from './rows.js?v=82';
+import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=82';
 
 // ---- Herói --------------------------------------------------------------
 
@@ -335,7 +336,10 @@ async function saveDebtForm({ v, debt, existing, inst, model, inv }) {
   let financedTx = null;
   if (inv) ({ debt: record, record: financedTx } = core.financeInvoice(record, inv));
   const { remove: oldPending, add: fresh } = core.rebuildDebtInstallments(record, inst);
-  if (oldPending.length) await db.removeMany('transactions', oldPending.map((t) => t.id));
+  if (oldPending.length) {
+    await forgetReceipts(oldPending);
+    await db.removeMany('transactions', oldPending.map((t) => t.id));
+  }
   await db.put('debts', record);
   if (financedTx) fresh.push(financedTx);
   if (fresh.length) await db.putMany('transactions', fresh);
@@ -355,6 +359,7 @@ async function deleteDebt(existing, inst) {
   const financedTx = state.transactions.filter((t) => t.debtId === existing.id && t.financed);
   if (!confirm(`Excluir "${existing.name}"? As ${pending.length} parcela(s) pendente(s) também serão excluídas. As já pagas continuam nos lançamentos.${financedTx.length ? ' A fatura parcelada volta a ficar em aberto.' : ''}`)) return;
   const gone = [...pending, ...financedTx];
+  await forgetReceipts(gone);
   await db.removeMany('transactions', gone.map((t) => t.id));
   await db.remove('debts', existing.id);
   state.transactions = state.transactions.filter((t) => !gone.includes(t));
@@ -608,6 +613,7 @@ export function openCriticalHit(debt) {
         <div class="field"><label for="c-date">Data</label><input id="c-date" type="date" value="${core.todayISO()}"></div>
       </div>
       <div class="plan-result" id="c-preview"></div>
+      ${receiptFieldHtml()}
       <div class="errors" id="c-errors"></div>
       <button class="btn" type="submit">💥 Desferir golpe</button>
       <button class="btn secondary" type="button" id="c-back">Voltar</button>
@@ -626,6 +632,7 @@ export function openCriticalHit(debt) {
   });
   $('#c-count').addEventListener('input', preview);
   $('#c-back').addEventListener('click', () => openBossSheet(debt.id));
+  const receipt = bindReceiptField(null);
   $('#crit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const paid = core.parseAmount($('#c-amount').value);
@@ -635,7 +642,9 @@ export function openCriticalHit(debt) {
     const { removed: removedList, damage, extra, debt: updated } = core.amortize(debt, pending, {
       paid, count: n, accountId: $('#c-account').value, date: $('#c-date').value || core.todayISO(),
     });
+    await forgetReceipts(removedList);
     await db.removeMany('transactions', removedList.map((t) => t.id));
+    await applyReceipt(extra, receipt.choice);
     await db.put('transactions', extra);
     await db.put('debts', updated);
     state.transactions = state.transactions.filter((t) => !removedList.includes(t)).concat(extra);

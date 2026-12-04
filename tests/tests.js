@@ -805,6 +805,30 @@ test('cópias semanais no Drive: quando fazer e quais apagar', () => {
   eq(copyPlan(recent, now).newestAt, now - 2 * day);
 });
 
+// ---- Comprovantes ---------------------------------------------------------
+
+test('comprovante vai para a pasta do ano e do mês do lançamento', () => {
+  eq(core.receiptFolders('2026-12-04'), ['Guardião · Comprovantes', '2026', '12 - Dezembro']);
+  eq(core.receiptFolders('2027-03-31'), ['Guardião · Comprovantes', '2027', '03 - Março']);
+});
+
+test('nome do comprovante tem data, descrição e valor (sem caracteres proibidos)', () => {
+  eq(core.receiptFileName(tx({ date: '2026-12-04', description: 'Padaria/Café: "pão"', amount: 2590 }), 'image/jpeg'),
+    '2026-12-04 Padaria Café pão R$ 25,90.jpg');
+  eq(core.receiptFileName(tx({ date: '2026-12-04', description: '', amount: 100000 }), 'application/pdf'),
+    '2026-12-04 Comprovante R$ 1.000,00.pdf');
+});
+
+test('comprovante de lançamento que mudou de mês precisa mudar de pasta', () => {
+  const list = [
+    tx({ date: '2026-12-04', receipt: { fileId: 'a', month: '2026-12' } }),
+    tx({ date: '2027-01-02', receipt: { fileId: 'b', month: '2026-12' } }),
+    tx({ date: '2027-01-02', receipt: { pending: true } }),
+  ];
+  eq(core.receiptsToMove(list).map((x) => x.receipt.fileId), ['b']);
+  eq(core.receiptLink({ fileId: 'b' }), 'https://drive.google.com/file/d/b/view');
+});
+
 // ---- Banco de dados (num banco de teste à parte) ------------------------
 
 const backupFixture = async () => {

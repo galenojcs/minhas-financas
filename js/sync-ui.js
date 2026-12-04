@@ -1,10 +1,11 @@
 // Sincronização com o Google Drive (telas e controle).
-import * as db from './db.js?v=81';
-import * as core from './core.js?v=81';
-import * as sync from './sync.js?v=81';
-import { GOOGLE_CLIENT_ID } from './config.js?v=81';
-import { load } from './data.js?v=81';
-import { $, closeSheet, esc, formatDateTime, openSheet, render, state, toast } from './ui.js?v=81';
+import * as db from './db.js?v=82';
+import * as core from './core.js?v=82';
+import * as sync from './sync.js?v=82';
+import { GOOGLE_CLIENT_ID } from './config.js?v=82';
+import { load } from './data.js?v=82';
+import * as receipts from './receipts.js?v=82';
+import { $, closeSheet, esc, formatDateTime, openSheet, render, state, toast } from './ui.js?v=82';
 
 export const TOKEN_KEY = 'financas-google-token';
 export let syncRunning = false;
@@ -21,8 +22,14 @@ function clearPending() { localStorage.removeItem(PENDING_KEY); }
 export function storedToken() {
   try {
     const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || 'null');
-    return t && t.expiresAt > Date.now() ? t.token : null;
+    // Acesso pedido antes dos comprovantes (sem "files"): pede de novo, para
+    // incluir a permissão da pasta de comprovantes.
+    return t && t.expiresAt > Date.now() && t.files !== undefined ? t.token : null;
   } catch { return null; }
+}
+// A pessoa deixou o app guardar comprovantes no Drive neste acesso?
+export function filesAllowed() {
+  try { return JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null')?.files === true; } catch { return false; }
 }
 export function saveToken(t) { localStorage.setItem(TOKEN_KEY, JSON.stringify(t)); }
 export function forgetToken() { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); }
@@ -89,10 +96,13 @@ export function setSyncStatus(status, error = '') {
 
 export async function getToken(interactive, consent = false) {
   const saved = storedToken();
-  if (saved) return saved;
+  // Comprovantes esperando porque a permissão de arquivos foi desmarcada:
+  // um toque em "Sincronizar" pede de novo, mostrando a permissão.
+  const askFiles = interactive && state.sync.receiptsBlocked && !filesAllowed();
+  if (saved && !askFiles) return saved;
   if (!interactive) return null;
   lastPromptAt = Date.now();
-  const t = await sync.requestToken(GOOGLE_CLIENT_ID, { consent, hint: state.sync.email });
+  const t = await sync.requestToken(GOOGLE_CLIENT_ID, { consent: consent || askFiles, hint: state.sync.email });
   saveToken(t);
   return t.token;
 }
@@ -134,6 +144,7 @@ export async function runSync({ interactive = false } = {}) {
     setSyncStatus('ok');
     if (interactive && !localChanged) toast('Sincronizado');
     await weeklyCopy(token);
+    await sendReceipts(token);
   } catch (err) {
     if (err instanceof sync.AuthError) {
       forgetToken();
@@ -167,6 +178,23 @@ async function weeklyCopy(token, { force = false } = {}) {
     console.warn('Cópia semanal:', err);
     if (force) throw err;
     return null;
+  }
+}
+
+// Comprovantes: sobem depois da sincronização. Uma falha aqui não
+// atrapalha a sincronização: tenta de novo na próxima.
+async function sendReceipts(token) {
+  if (!filesAllowed()) {
+    state.sync.receiptsBlocked = await receipts.pendingCount() > 0;
+    return;
+  }
+  state.sync.receiptsBlocked = false;
+  try {
+    const n = await receipts.processReceipts(token);
+    if (n && $('#sheet').hidden) render();
+  } catch (err) {
+    if (err instanceof sync.AuthError) throw err;
+    console.warn('Comprovantes:', err);
   }
 }
 
@@ -286,6 +314,7 @@ export function openSyncSheet() {
         <li>Os dados deste aparelho e os que já estiverem no Drive são <strong>juntados</strong>; nada é apagado.</li>
         <li>Se o mesmo item for alterado em dois aparelhos, fica a alteração mais recente.</li>
         <li>O app continua funcionando sem internet e sincroniza quando a conexão voltar.</li>
+        <li>Os comprovantes anexados aos lançamentos ficam numa pasta visível do seu Drive, <strong>Guardião · Comprovantes</strong>, separados por ano e mês. O app só enxerga os arquivos que ele mesmo criou.</li>
       </ul>
       <div class="errors" id="sync-errors"></div>
       <button class="btn" type="button" id="sync-connect">Entrar com o Google</button>
@@ -299,6 +328,7 @@ export function openSyncSheet() {
       <div><small>Última sincronização</small><strong>${formatDateTime(s.lastAt)}</strong></div>
     </div>
     <p class="small muted" id="sync-info">${syncSubtitle()}</p>
+    <p class="small muted">📎 Comprovantes: pasta <strong>Guardião · Comprovantes</strong> no seu Drive, separados por ano e mês.${s.receiptsBlocked ? ' <b class="warn-text">Há comprovantes esperando: na janela do Google, deixe marcada a permissão de criar arquivos no Drive (toque em "Sincronizar agora").</b>' : ''}</p>
     <p class="small muted">O app sincroniza sozinho ao abrir, logo depois de cada alteração e, com o app aberto, a cada 5 minutos (para trazer o que mudou no outro aparelho). Por segurança, o acesso do Google vale cerca de 1 hora e só pode ser renovado com um toque: quando ele vence e há alterações para enviar, o próprio toque que salvou (ou o próximo toque no app) abre rapidamente a janela do Google e envia.</p>
     <button class="btn" type="button" id="sync-now">Sincronizar agora</button>
     <button class="btn secondary" type="button" id="sync-copies">🗂️ Cópias semanais${s.copyAt ? ` · última em ${formatDateTime(s.copyAt)}` : ''}</button>

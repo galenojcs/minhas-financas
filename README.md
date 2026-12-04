@@ -27,6 +27,10 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 - Lembretes: quadro "Contas a vencer" na tela inicial e notificações no Android (app instalado pelo Chrome)
 - Objetivos: metas de economia com valor, prazo e quanto guardar por mês
 - Tags nos lançamentos (busca, filtro e relatório por tag)
+- Comprovantes: em qualquer lançamento (despesa, receita, transferência, pagamento de fatura, golpe crítico)
+  dá para anexar uma foto ou PDF. Com o Google Drive ligado, ele vai para a pasta visível
+  `Guardião · Comprovantes/ano/mês` (o mês da data do lançamento; se a data mudar, o arquivo muda de pasta).
+  Sem internet, fica guardado no aparelho e sobe na próxima sincronização. Fotos grandes são reduzidas
 - Importar extrato do banco (CSV ou OFX), com revisão, categoria sugerida e aviso de repetidos
 - Exportar lançamentos em CSV (abre no Excel e no Google Planilhas)
 - Categorias personalizáveis
@@ -49,6 +53,7 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 | `js/charts.js` | Gráficos em SVG, sem bibliotecas |
 | `js/statement.js` | Leitura de extratos CSV e OFX (sem tela) |
 | `js/sync.js` + `js/config.js` | Sincronização com o Google Drive |
+| `js/receipts.js` | Comprovantes: campo dos formulários, fila no aparelho e envio para a pasta do Drive |
 | `js/bosses-art.js` | Chefões da Arena: imagem, movimento e marcas de cada fase |
 | `js/hero.js` + `js/hero-art.js` | Regras e desenhos do herói |
 | `img/herois/`, `img/chefoes/` | Ilustrações dos personagens (WebP com fundo transparente) |

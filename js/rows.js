@@ -1,7 +1,7 @@
 // Linha de um lançamento (lista, faturas, chefões, contas a vencer).
 // Fica à parte para formulários e Arena usarem sem importar views.js.
-import * as core from './core.js?v=81';
-import { accById, cardById, catById, esc, state } from './ui.js?v=81';
+import * as core from './core.js?v=82';
+import { accById, cardById, catById, esc, state } from './ui.js?v=82';
 
 export function txRow(t) {
   const onCard = core.isCardPurchase(t);
@@ -41,7 +41,7 @@ export function txRow(t) {
   return `<div class="tx ${togglable && !t.paid ? 'pending' : ''}">
     <button class="tx-main" data-edit="${esc(t.id)}">
       <span class="ico" style="background:${c.color}22">${esc(c.icon)}</span>
-      <span class="info"><strong>${esc(t.description || c.name)}${series ? ` <em class="tag">${esc(series)}</em>` : ''}</strong>
+      <span class="info"><strong>${esc(t.description || c.name)}${series ? ` <em class="tag">${esc(series)}</em>` : ''}${t.receipt ? ' <span class="rc-mark" title="Tem comprovante" aria-label="Tem comprovante">📎</span>' : ''}</strong>
         <span>${where} · ${core.formatDate(t.date)}${late ? ` · <b class="expense">${t.type === 'income' ? 'atrasado' : 'vencido'}</b>` : ''}${t.tags?.length ? ` · <span class="tx-tags">${t.tags.map((x) => `#${esc(x)}`).join(' ')}</span>` : ''}</span></span>
       <span class="amt ${amtClass}">${sign} ${core.formatMoney(Math.abs(t.amount))}</span>
       <span class="tx-c tx-date">${core.formatDate(t.date)}${late ? ` <b class="expense">${t.type === 'income' ? 'atrasado' : 'vencido'}</b>` : ''}</span>

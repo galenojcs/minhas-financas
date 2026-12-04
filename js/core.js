@@ -1307,3 +1307,35 @@ export function dedupeSnapshot(snap, now = Date.now()) {
   stores.transactions = out;
   return { snap: { ...snap, stores, deleted: [...(snap.deleted || []), ...tombs] }, changed: true };
 }
+
+// ---- Comprovantes ---------------------------------------------------------
+// Cada lançamento pode ter um comprovante (foto ou PDF) guardado no Google
+// Drive da pessoa, numa pasta visível organizada por ano e mês:
+//   Guardião · Comprovantes / 2026 / 12 - Dezembro / 2026-12-04 Padaria R$ 25,90.jpg
+// O lançamento guarda só { fileId, name, type, month } (ou pending: true
+// enquanto o arquivo espera para subir, guardado só no aparelho).
+export const RECEIPT_ROOT = 'Guardião · Comprovantes';
+export const RECEIPT_MAX_BYTES = 15 * 1024 * 1024;
+
+// Pastas (da raiz para dentro) do mês do lançamento.
+export function receiptFolders(dateISO) {
+  const [y, m] = monthKey(dateISO).split('-');
+  const name = MONTHS[Number(m) - 1];
+  return [RECEIPT_ROOT, y, `${m} - ${name.charAt(0).toUpperCase()}${name.slice(1)}`];
+}
+
+// Nome do arquivo no Drive: data, descrição e valor (fácil de achar na pasta).
+export function receiptFileName(t, type = '') {
+  const ext = /pdf/i.test(type) ? 'pdf' : /png/i.test(type) ? 'png' : /webp/i.test(type) ? 'webp' : 'jpg';
+  const desc = String(t.description || 'Comprovante').replace(/[\/:*?"<>|#%\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const value = Number.isFinite(t.amount) ? ` ${formatMoney(Math.abs(t.amount), true)}` : '';
+  return `${t.date} ${desc}${value}.${ext}`.replace(/ /g, ' ');
+}
+
+// Comprovantes já no Drive cujo lançamento mudou de mês: precisam ir para
+// a pasta do mês novo.
+export function receiptsToMove(transactions) {
+  return transactions.filter((t) => t.receipt?.fileId && t.date && t.receipt.month !== monthKey(t.date));
+}
+
+export const receiptLink = (r) => (r?.fileId ? `https://drive.google.com/file/d/${r.fileId}/view` : '');
