@@ -16,6 +16,7 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 - Cartões de crédito: limite, fechamento, vencimento, fatura aberta/fechada/paga/vencida,
   compras parceladas na fatura certa, pagamento total ou parcial, adiantamento de fatura (aberta ou fechada,
   com valor próprio que abate da fatura), reembolso/estorno no cartão (abate da fatura e do gasto da categoria)
+  pagar uma fatura com o limite de outro cartão (à vista ou parcelado, com juros à parte)
   e "melhor cartão para comprar hoje"
 - Navegação entre meses
 - Planejamento mensal em 3 passos: renda + % de economia → orçamento; limite por categoria

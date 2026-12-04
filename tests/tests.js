@@ -790,6 +790,24 @@ test('montar registros: pagamento de fatura e extrato importado', () => {
   eq([onCard.accountId, onCard.cardId], [null, 'c']);
 });
 
+test('montar registros: pagar fatura com o limite de outro cartão', () => {
+  const a = { id: 'a', name: 'Nubank', closingDay: 25, dueDay: 5, limit: 500000 };
+  const b = { id: 'b', name: 'Mercado Pago', closingDay: 1, dueDay: 10, limit: 500000 };
+  const buy = { id: 'x', type: 'expense', amount: 100000, cardId: 'a', categoryId: 'cm', date: '2026-11-10', paid: true };
+  eq(core.cardPayErrors({ amount: 100000, charged: 90000, installments: 1 }), ['O total cobrado no outro cartão não pode ser menor que o valor pago da fatura.']);
+  const { payment, purchases } = core.invoicePaidWithCard(a, '2026-11', b, { amount: 100000, charged: 112000, installments: 3, date: '2026-12-04', today: '2026-12-04' });
+  eq([payment.accountId, payment.viaCardId, payment.paid, core.validateTransaction(payment)], [null, 'b', true, []]);
+  eq(purchases.map((t) => [t.cardId, t.amount, t.principal, t.cardPayId === payment.cardPayId]),
+    [['b', 37334, 33334, true], ['b', 37333, 33333, true], ['b', 37333, 33333, true]]);
+  eq(purchases.map((t) => core.invoiceKeyFor(b, t.date)), ['2027-01', '2027-02', '2027-03'], 'uma parcela em cada fatura');
+  const all = [buy, payment, ...purchases];
+  eq(core.invoiceInfo(a, all, '2026-11', '2026-12-04').remaining, 0, 'fatura do Nubank quitada');
+  eq(core.cardUsage(a, all).used, 0);
+  eq(core.cardUsage(b, all).used, 112000, 'usa o limite do outro cartão');
+  eq(core.summarize(all).expense, 112000, 'só os juros (12.000) são gasto novo');
+  eq(core.forecastBalance([{ id: 'c', initialBalance: 0 }], all, '2026-12', [a, b], '2026-12-04'), 0, 'não sai dinheiro da conta agora');
+});
+
 test('montar registros: parcelar fatura, refazer parcelas e amortizar', () => {
   const inv = { remaining: 100000, card: { id: 'c', name: 'Roxo' }, key: '2026-03' };
   const base = { id: 'd', name: 'Parcelamento', kind: 'fatura', installments: 10, installmentValue: 13000, paidBefore: 0, firstDue: '2026-04-10', accountId: 'a' };

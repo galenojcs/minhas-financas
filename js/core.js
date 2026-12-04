@@ -149,8 +149,10 @@ export function validateTransaction(t) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date || '')) errors.push('Informe uma data válida.');
   const onCard = t.type === 'expense' && t.cardId;
   // Fatura parcelada: quem paga é o parcelamento (as parcelas do chefão), não uma conta.
-  const financed = t.type === 'invoice' && t.financed;
+  // Fatura paga com outro cartão (viaCardId): quem paga é o outro cartão.
+  const financed = t.type === 'invoice' && (t.financed || t.viaCardId);
   if (!t.accountId && !onCard && !financed) errors.push('Escolha a conta.');
+  if (t.type === 'invoice' && t.viaCardId && t.viaCardId === t.cardId) errors.push('Escolha outro cartão para pagar esta fatura.');
   if (t.refund && !onCard) errors.push('Reembolso só pode ser lançado num cartão.');
   if (t.type === 'invoice') {
     if (!t.cardId || !t.invoiceKey) errors.push('Fatura inválida.');
@@ -453,7 +455,7 @@ export const isCardPurchase = (t) => t.type === 'expense' && !!t.cardId;
 
 // Lançamentos que não passam por conta nenhuma: compra no cartão e a
 // quitação de uma fatura parcelada (quem paga são as parcelas do chefão).
-export const withoutAccount = (t) => isCardPurchase(t) || (t.type === 'invoice' && !!t.financed);
+export const withoutAccount = (t) => isCardPurchase(t) || (t.type === 'invoice' && !!(t.financed || t.viaCardId));
 
 // Correções ao abrir o app: lançamentos de versões (ou backups) antigas não
 // tinham conta nem situação; vão para a primeira conta e contam como pagos.
@@ -1104,6 +1106,45 @@ export function invoicePayment(card, key, { amount, accountId, date, advance = f
   };
   if (advance) record.advance = true;
   return record;
+}
+
+// Fatura paga com o limite de outro cartão (payer), à vista ou parcelada.
+// Gera o pagamento desta fatura (sem conta: quem paga é o outro cartão) e a
+// compra no outro cartão, em `installments` parcelas, uma em cada fatura.
+// `charged` é o total cobrado no outro cartão (com juros ou taxa). Cada
+// parcela traz `principal`, a parte que só devolve o valor desta fatura:
+// essas compras já contaram como despesa, então só os juros são gasto novo.
+// Tudo fica ligado por cardPayId (excluir o pagamento exclui as parcelas).
+export function invoicePaidWithCard(card, key, payer, {
+  amount, charged = amount, installments = 1, date, categoryId = DEBT_CATEGORY_ID, today = todayISO(),
+}) {
+  const cardPayId = uid();
+  const count = Math.max(1, Math.min(48, Math.floor(installments) || 1));
+  const payment = {
+    id: uid(), createdAt: Date.now(), type: 'invoice', paid: true, amount, accountId: null,
+    cardId: card.id, invoiceKey: key, date, viaCardId: payer.id, cardPayId,
+    description: `Fatura ${card.name} paga com ${payer.name}`,
+  };
+  const base = {
+    id: uid(), createdAt: Date.now() + 1, type: 'expense', paid: true, amount: charged, accountId: null,
+    cardId: payer.id, categoryId, date, toAccountId: null, tags: [], cardPayId,
+    description: `Pagamento fatura ${card.name}`,
+  };
+  const purchases = buildSeries(base, count > 1 ? 'installments' : 'once', count, today);
+  // Só a parte que devolve a fatura deixa de ser gasto (nunca mais que a parcela).
+  const principals = splitInstallments(Math.min(amount, charged), purchases.length);
+  purchases.forEach((t, i) => { t.paid = true; t.principal = principals[i]; });
+  return { payment, purchases };
+}
+
+// Erros do pagamento com outro cartão (antes de montar os registros).
+export function cardPayErrors({ amount, charged, installments }) {
+  const errors = [];
+  if (!Number.isInteger(amount) || amount <= 0) errors.push('Informe um valor maior que zero.');
+  if (!Number.isInteger(charged) || charged <= 0) errors.push('Informe o total cobrado no outro cartão.');
+  else if (charged < amount) errors.push('O total cobrado no outro cartão não pode ser menor que o valor pago da fatura.');
+  if (installments > 1 && Number.isInteger(charged) && charged < installments) errors.push('O valor é pequeno demais para tantas parcelas.');
+  return errors;
 }
 
 // Parcelamento de fatura: o banco quita a fatura (registro sem conta) e a

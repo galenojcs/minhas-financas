@@ -1,7 +1,7 @@
 // Linha de um lançamento (lista, faturas, chefões, contas a vencer).
 // Fica à parte para formulários e Arena usarem sem importar views.js.
-import * as core from './core.js?v=84';
-import { accById, cardById, catById, esc, state } from './ui.js?v=84';
+import * as core from './core.js?v=85';
+import { accById, cardById, catById, esc, state } from './ui.js?v=85';
 
 export function txRow(t) {
   const onCard = core.isCardPurchase(t);
@@ -20,7 +20,8 @@ export function txRow(t) {
   } else if (t.type === 'invoice') {
     const card = cardById(t.cardId);
     c = { name: `${t.advance ? 'Adiantamento fatura' : 'Fatura'} ${card.name}`, icon: '💳', color: card.color };
-    const from = t.financed ? `⚔️ ${state.debts.find((d) => d.id === t.debtId)?.name || 'Parcelamento'}` : accById(t.accountId).name;
+    const from = t.financed ? `⚔️ ${state.debts.find((d) => d.id === t.debtId)?.name || 'Parcelamento'}`
+      : t.viaCardId ? `${cardById(t.viaCardId).icon} ${cardById(t.viaCardId).name}` : accById(t.accountId).name;
     where = `${esc(from)} → ${esc(card.icon)} ${esc(card.name)} (${core.monthShort(t.invoiceKey)})`;
   } else {
     c = catById(t.categoryId);
@@ -35,7 +36,7 @@ export function txRow(t) {
   const series = core.seriesLabel(t);
   // Compras no cartão e faturas parceladas não têm "pago/pendente": quem diz
   // isso é a fatura. Pagamento de fatura pode estar agendado (data futura).
-  const togglable = !onCard && !t.financed && !isYield;
+  const togglable = !onCard && !t.financed && !t.viaCardId && !isYield;
   const late = togglable && !t.paid && core.isLate(t.date);
   const payLabel = t.paid ? 'Marcar como pendente' : (t.type === 'income' ? 'Marcar como recebido' : 'Marcar como pago');
   return `<div class="tx ${togglable && !t.paid ? 'pending' : ''}">

@@ -1,12 +1,12 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=84';
-import * as core from './core.js?v=84';
+import * as db from './db.js?v=85';
+import * as core from './core.js?v=85';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=84';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=84';
-import { txRow } from './rows.js?v=84';
-import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=84';
+import { afterHit, openDebtForm } from './arena.js?v=85';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=85';
+import { txRow } from './rows.js?v=85';
+import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=85';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
@@ -133,6 +133,9 @@ async function deleteTransaction(existing, { andNext = false } = {}) {
 
 export function openTransactionForm(existing, preset = {}) {
   if (existing?.type === 'invoice') return openInvoicePaymentDetail(existing);
+  // Parcela de uma fatura paga com este cartão: abre o pagamento (onde dá para excluir tudo junto).
+  const payOf = existing?.cardPayId && state.transactions.find((x) => x.cardPayId === existing.cardPayId && x.type === 'invoice');
+  if (payOf) return openInvoicePaymentDetail(payOf);
   if (existing?.type === 'yield') return openYieldDetail(existing);
   const today = core.todayISO();
   const defaultDate = state.month === core.monthKey(today) ? today : `${state.month}-01`;
@@ -729,6 +732,8 @@ export function openPayInvoice(card, key, { advance = false } = {}) {
   const today = core.todayISO();
   const inv = core.invoiceInfo(card, state.transactions, key, today);
   const month = esc(core.monthLabel(key).toLowerCase());
+  // Outros cartões podem pagar esta fatura com o limite deles.
+  const others = state.cards.filter((c) => c.id !== card.id);
   openSheet(`${advance ? 'Adiantar fatura' : 'Pagar fatura'} · ${card.name}`, `
     <form id="pay-form" novalidate>
       <p class="muted small" style="margin-top:-8px">${advance
@@ -737,10 +742,21 @@ export function openPayInvoice(card, key, { advance = false } = {}) {
       <div class="field"><label for="p-amount">${advance ? 'Valor adiantado' : 'Valor pago'} (R$)</label>
         <input id="p-amount" class="amount-input" inputmode="decimal" value="${advance ? '' : centsToInput(inv.remaining)}" ${advance ? 'placeholder="0,00"' : ''}></div>
       <div class="row2">
-        <div class="field"><label for="p-account">Pago com a conta</label>
-          <select id="p-account">${accountOptions(card.payAccountId)}</select></div>
+        <div class="field"><label for="p-account">Pago com</label>
+          <select id="p-account">${others.length ? `<optgroup label="Conta">${accountOptions(card.payAccountId)}</optgroup>
+            <optgroup label="Limite de outro cartão">${others.map((c) => `<option value="card:${esc(c.id)}">${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</optgroup>`
+    : accountOptions(card.payAccountId)}</select></div>
         <div class="field"><label for="p-date">Data</label>
           <input id="p-date" type="date" value="${today}"></div>
+      </div>
+      <div id="p-card-fields" hidden>
+        <div class="row2">
+          <div class="field"><label for="p-inst">Parcelas no outro cartão</label>
+            <select id="p-inst">${Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}">${i ? `${i + 1}x` : 'À vista (1x)'}</option>`).join('')}</select></div>
+          <div class="field"><label for="p-charged">Total cobrado no outro cartão (R$)</label>
+            <input id="p-charged" inputmode="decimal" placeholder="igual ao valor pago"></div>
+        </div>
+        <p class="muted small" id="p-card-hint"></p>
       </div>
       ${receiptFieldHtml()}
       <div class="errors" id="p-errors"></div>
@@ -749,32 +765,75 @@ export function openPayInvoice(card, key, { advance = false } = {}) {
     </form>`);
   $('#p-back').addEventListener('click', () => openCardSheet(card.id, key));
   const receipt = bindReceiptField(null);
+  const payer = () => {
+    const v = $('#p-account').value;
+    return v.startsWith('card:') ? state.cards.find((c) => c.id === v.slice(5)) : null;
+  };
+  // Total cobrado: vazio = igual ao valor pago (sem juros).
+  const chargedValue = () => {
+    const raw = $('#p-charged').value.trim();
+    return raw ? core.parseAmount(raw) : core.parseAmount($('#p-amount').value);
+  };
+  function refreshPayer() {
+    const other = payer();
+    $('#p-card-fields').hidden = !other;
+    if (!other) return;
+    const amount = core.parseAmount($('#p-amount').value);
+    const charged = chargedValue();
+    const n = Number($('#p-inst').value);
+    const hint = $('#p-card-hint');
+    if (!Number.isFinite(charged) || charged <= 0) { hint.textContent = ''; return; }
+    const parts = core.splitInstallments(charged, n);
+    const fee = Number.isFinite(amount) && charged > amount ? charged - amount : 0;
+    hint.textContent = `${n > 1 ? `${n}x de ${core.formatMoney(parts[parts.length - 1])}` : `À vista, ${core.formatMoney(charged)}`} na fatura do ${other.name}, a partir de ${core.formatDate(core.invoiceDates(other, core.invoiceKeyFor(other, $('#p-date').value || today)).due)}.`
+      + (fee ? ` Juros/taxa de ${core.formatMoney(fee)} contam como despesa (categoria Dívidas).` : ' Não conta como despesa nova: as compras desta fatura já contaram.');
+  }
+  $('#pay-form').addEventListener('input', refreshPayer);
+  $('#pay-form').addEventListener('change', refreshPayer);
   $('#pay-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const record = core.invoicePayment(card, key, {
-      amount: core.parseAmount($('#p-amount').value), accountId: $('#p-account').value, date: $('#p-date').value, advance,
-    });
-    const errors = core.validateTransaction(record);
-    if (errors.length) { $('#p-errors').innerHTML = errors.map(esc).join('<br>'); return; }
-    await applyReceipt(record, receipt.choice);
-    await db.put('transactions', record);
-    state.transactions.push(record);
+    const amount = core.parseAmount($('#p-amount').value);
+    const date = $('#p-date').value;
+    const other = payer();
+    let records;
+    if (other) {
+      const opts = { amount, charged: chargedValue(), installments: Number($('#p-inst').value), date };
+      const errors = core.cardPayErrors(opts);
+      const { payment, purchases } = errors.length ? {} : core.invoicePaidWithCard(card, key, other, opts);
+      if (payment && advance) { payment.advance = true; payment.description = `Adiantamento fatura ${card.name} pago com ${other.name}`; }
+      if (payment) errors.push(...core.validateTransaction(payment), ...purchases.flatMap((t) => core.validateTransaction(t)));
+      if (errors.length) { $('#p-errors').innerHTML = [...new Set(errors)].map(esc).join('<br>'); return; }
+      records = [payment, ...purchases];
+    } else {
+      const record = core.invoicePayment(card, key, { amount, accountId: $('#p-account').value, date, advance });
+      const errors = core.validateTransaction(record);
+      if (errors.length) { $('#p-errors').innerHTML = errors.map(esc).join('<br>'); return; }
+      records = [record];
+    }
+    await applyReceipt(records[0], receipt.choice);
+    await db.putMany('transactions', records);
+    state.transactions.push(...records);
     render();
     openCardSheet(card.id, key);
     const what = advance ? 'Adiantamento' : 'Pagamento';
-    toast(record.paid ? `${what} registrado` : `${what} agendado: marque como pago quando sair da conta`);
+    toast(other ? `${what} registrado com o ${other.name}${records.length > 2 ? ` em ${records.length - 1}x` : ''}`
+      : records[0].paid ? `${what} registrado` : `${what} agendado: marque como pago quando sair da conta`);
   });
 }
 
 export function openInvoicePaymentDetail(t) {
   const card = cardById(t.cardId);
   const debt = t.financed && state.debts.find((d) => d.id === t.debtId);
+  // Pago com outro cartão: as compras ligadas no cartão que pagou.
+  const linkedBuys = t.cardPayId ? state.transactions.filter((x) => x.cardPayId === t.cardPayId && x.id !== t.id)
+    .sort((a, b) => (a.seriesIndex || 0) - (b.seriesIndex || 0)) : [];
   openSheet(t.financed ? 'Fatura parcelada' : t.advance ? 'Adiantamento de fatura' : 'Pagamento de fatura', `
     <div class="invoice-total">
       <div><small>Valor</small><strong>${core.formatMoney(t.amount)}</strong></div>
       <div><small>Data</small><strong>${core.formatDate(t.date)}</strong></div>
-      <div><small>${t.financed ? 'Parcelamento' : 'Conta'}</small><strong>${esc(t.financed ? debt?.name || 'Dívida removida' : accById(t.accountId).name)}</strong></div>
+      <div><small>${t.financed ? 'Parcelamento' : t.viaCardId ? 'Pago com o cartão' : 'Conta'}</small><strong>${esc(t.financed ? debt?.name || 'Dívida removida' : t.viaCardId ? `${cardById(t.viaCardId).icon} ${cardById(t.viaCardId).name}` : accById(t.accountId).name)}</strong></div>
     </div>
+    ${linkedBuys.length ? `<p class="small">No ${esc(cardById(t.viaCardId).name)}: ${linkedBuys.length > 1 ? `${linkedBuys.length}x de ${core.formatMoney(linkedBuys[linkedBuys.length - 1].amount)}` : 'à vista'}, total ${core.formatMoney(linkedBuys.reduce((s, x) => s + x.amount, 0))}. Excluir este pagamento exclui também ${linkedBuys.length > 1 ? 'essas parcelas' : 'essa compra'}.</p>` : ''}
     <p class="small">Fatura de ${esc(core.monthLabel(t.invoiceKey).toLowerCase())} do cartão ${esc(card.icon)} ${esc(card.name)}.</p>
     ${t.financed ? '' : receiptFieldHtml(t)}
     ${t.financed ? '<p class="muted small">O banco quitou esta fatura com um parcelamento: agora quem você paga são as parcelas do chefão. Para desfazer, exclua a dívida na Arena.</p>' : ''}
@@ -797,8 +856,9 @@ export function openInvoicePaymentDetail(t) {
   $('#ip-delete')?.addEventListener('click', async () => {
     if (!confirm(`Excluir este ${t.advance ? 'adiantamento' : 'pagamento'}? O valor volta a ficar em aberto na fatura.`)) return;
     await forgetReceipts([t]);
-    await db.remove('transactions', t.id);
-    state.transactions = state.transactions.filter((x) => x.id !== t.id);
+    const ids = [t.id, ...linkedBuys.map((x) => x.id)];
+    await db.removeMany('transactions', ids);
+    state.transactions = state.transactions.filter((x) => !ids.includes(x.id));
     closeSheet(); render(); toast(t.advance ? 'Adiantamento excluído' : 'Pagamento excluído');
   });
 }
