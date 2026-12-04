@@ -773,6 +773,16 @@ test('montar registros: pagamento de fatura e extrato importado', () => {
   const buy = { id: 'b', type: 'expense', amount: 1000, cardId: 'c', date: '2026-02-20', invoiceKey: '2026-03', paid: true };
   const inv = core.invoiceInfo(card, [buy, adv], '2026-03', '2026-03-05');
   eq([inv.paid, inv.advanced, inv.remaining, inv.status], [300, 300, 700, 'closed'], 'adiantamento abate da fatura fechada');
+  const refund = { ...buy, id: 'r', amount: 4161, refund: true, categoryId: 'cx' };
+  eq(core.validateTransaction(refund), []);
+  eq(core.validateTransaction({ ...refund, cardId: null, accountId: 'a' }), ['Reembolso só pode ser lançado num cartão.']);
+  const withRefund = core.invoiceInfo(card, [buy, refund], '2026-03', '2026-03-05');
+  eq([withRefund.total, withRefund.refunded, withRefund.remaining], [0, 4161, 0], 'reembolso maior que a fatura zera');
+  const big = { ...buy, amount: 10000 };
+  const net = core.invoiceInfo(card, [big, refund], '2026-03', '2026-03-05');
+  eq([net.total, net.remaining], [5839, 5839], 'reembolso abate do total');
+  eq(core.summarize([{ ...big, categoryId: 'cx' }, refund]).expense, 5839, 'reembolso diminui a despesa');
+  eq(core.cardUsage(card, [big, refund]).used, 5839);
   const rows = [{ type: 'expense', value: 1250, description: 'PADARIA', date: '2026-03-01', categoryId: 'cx', amount: -1250, importId: '' }];
   const [acc] = core.statementRecords(rows, 'a');
   eq([acc.accountId, acc.cardId, acc.importId], ['a', null, 'imp:2026-03-01:-1250:padaria']);

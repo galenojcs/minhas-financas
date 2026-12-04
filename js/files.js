@@ -1,9 +1,9 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=83';
-import * as core from './core.js?v=83';
-import * as statement from './statement.js?v=83';
-import { load } from './data.js?v=83';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=83';
+import * as db from './db.js?v=84';
+import * as core from './core.js?v=84';
+import * as statement from './statement.js?v=84';
+import { load } from './data.js?v=84';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=84';
 
 export async function exportBackup() {
   const data = await db.exportAll();
@@ -33,7 +33,7 @@ export function openExportCSV() {
 export async function exportCSV(txs, label) {
   const rows = [['Data', 'Descrição', 'Tipo', 'Categoria', 'Conta', 'Cartão', 'Conta de destino', 'Valor', 'Situação', 'Parcela', 'Tags', 'Comprovante']];
   for (const t of [...txs].sort((a, b) => a.date.localeCompare(b.date))) {
-    const signed = t.type === 'expense' || t.type === 'invoice' ? -t.amount : t.amount;
+    const signed = t.refund ? t.amount : t.type === 'expense' || t.type === 'invoice' ? -t.amount : t.amount;
     rows.push([
       core.formatDate(t.date), core.csvText(t.description || ''), TYPE_NAME[t.type] || t.type,
       core.csvText(t.categoryId ? catById(t.categoryId).name : ''),

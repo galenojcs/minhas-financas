@@ -138,7 +138,8 @@ export function addMonthsISO(dateISO, n) {
 // despesa do cartão já foi contada na compra, e aplicar ou resgatar só muda
 // o dinheiro de lugar.
 // Compra no cartão = despesa com cardId (sem accountId): não mexe no saldo
-// das contas até a fatura ser paga.
+// das contas até a fatura ser paga. Reembolso (estorno) no cartão = despesa
+// no cartão com refund: true: abate da fatura e do gasto da categoria.
 export function validateTransaction(t) {
   const errors = [];
   if (!['income', 'expense', 'transfer', 'invoice', 'yield'].includes(t.type)) errors.push('Escolha o tipo do lançamento.');
@@ -150,6 +151,7 @@ export function validateTransaction(t) {
   // Fatura parcelada: quem paga é o parcelamento (as parcelas do chefão), não uma conta.
   const financed = t.type === 'invoice' && t.financed;
   if (!t.accountId && !onCard && !financed) errors.push('Escolha a conta.');
+  if (t.refund && !onCard) errors.push('Reembolso só pode ser lançado num cartão.');
   if (t.type === 'invoice') {
     if (!t.cardId || !t.invoiceKey) errors.push('Fatura inválida.');
     return errors;
@@ -223,7 +225,10 @@ export function sortByDateDesc(transactions) {
 // Quanto uma despesa conta como gasto. A parcela de uma fatura parcelada
 // traz `principal`: a parte que devolve o valor da fatura, cujas compras já
 // contaram como despesa quando foram feitas. Só o resto (os juros) é gasto novo.
-export const spentValue = (t) => t.amount - (t.principal || 0);
+// Reembolso no cartão (refund: true) devolve dinheiro: conta como gasto negativo.
+export const spentValue = (t) => (t.refund ? -t.amount : t.amount - (t.principal || 0));
+// Quanto um lançamento no cartão pesa na fatura (reembolso abate).
+export const cardValue = (t) => (t.refund ? -t.amount : t.amount);
 
 export function summarize(transactions) {
   let income = 0;
@@ -511,8 +516,11 @@ function buildCardInvoices(card, transactions, today, extraKeys = []) {
   let carry = 0;
   for (const key of [...byKey.keys()].sort()) {
     const { purchases, payments } = byKey.get(key);
-    const total = purchases.reduce((s, t) => s + t.amount, 0);
-    const paid = payments.reduce((s, t) => s + t.amount, 0);
+    // Reembolso abate do total; se passar das compras, a sobra vira crédito.
+    const net = purchases.reduce((s, t) => s + cardValue(t), 0);
+    const refunded = purchases.reduce((s, t) => s + (t.refund ? t.amount : 0), 0);
+    const total = Math.max(net, 0);
+    const paid = payments.reduce((s, t) => s + t.amount, 0) + Math.max(-net, 0);
     const advanced = payments.reduce((s, t) => s + (t.advance ? t.amount : 0), 0);
     const credit = Math.min(carry, Math.max(total - paid, 0));
     const remaining = Math.max(total - paid - credit, 0);
@@ -525,7 +533,7 @@ function buildCardInvoices(card, transactions, today, extraKeys = []) {
     else if (remaining === 0) status = !total ? 'empty' : financed ? 'financed' : scheduled ? 'scheduled' : 'paid';
     else status = today > payBy ? 'overdue' : 'closed';
     result.set(key, {
-      card, key, purchases: sortByDateDesc(purchases), payments, total, paid, advanced, credit, remaining,
+      card, key, purchases: sortByDateDesc(purchases), payments, total, paid, advanced, refunded, credit, remaining,
       creditLeft: carry, closing, due, payBy, status, financed,
     });
   }
@@ -567,7 +575,7 @@ export function cardUsage(card, transactions) {
   let used = 0;
   for (const t of transactions) {
     if (t.cardId !== card.id) continue;
-    if (isCardPurchase(t)) used += t.amount;
+    if (isCardPurchase(t)) used += cardValue(t);
     // Pagamento agendado só libera o limite quando é pago de verdade.
     else if (t.type === 'invoice' && t.paid) used -= t.amount;
   }
@@ -610,6 +618,7 @@ export function expensesByCategory(transactions, categories, type = 'expense') {
   const catMap = new Map(categories.map((c) => [c.id, c]));
   const fallback = { name: 'Sem categoria', icon: '❔', color: '#8a8f98' };
   return [...totals]
+    .filter(([, total]) => total > 0) // categoria só com reembolso não entra no gráfico
     .map(([categoryId, total]) => ({ categoryId, total, ...(catMap.get(categoryId) || fallback), id: categoryId }))
     .sort((a, b) => b.total - a.total);
 }

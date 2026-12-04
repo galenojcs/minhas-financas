@@ -15,7 +15,8 @@ Os dados ficam guardados só no aparelho (IndexedDB).
 - Lançamentos parcelados (divide o total) e fixos mensais (repete o valor)
 - Cartões de crédito: limite, fechamento, vencimento, fatura aberta/fechada/paga/vencida,
   compras parceladas na fatura certa, pagamento total ou parcial, adiantamento de fatura (aberta ou fechada,
-  com valor próprio que abate da fatura) e "melhor cartão para comprar hoje"
+  com valor próprio que abate da fatura), reembolso/estorno no cartão (abate da fatura e do gasto da categoria)
+  e "melhor cartão para comprar hoje"
 - Navegação entre meses
 - Planejamento mensal em 3 passos: renda + % de economia → orçamento; limite por categoria
   (com sugestão do que foi gasto no mês passado); cartão pela data da compra ou da fatura.

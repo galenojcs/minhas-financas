@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=83';
-import { donut, bars, line } from './charts.js?v=83';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=83';
-import { syncReminderQueue } from './files.js?v=83';
-import { goalMini, viewGoals } from './goals-ui.js?v=83';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=83';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=83';
-import { txRow } from './rows.js?v=83';
+import * as core from './core.js?v=84';
+import { donut, bars, line } from './charts.js?v=84';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=84';
+import { syncReminderQueue } from './files.js?v=84';
+import { goalMini, viewGoals } from './goals-ui.js?v=84';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=84';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=84';
+import { txRow } from './rows.js?v=84';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';

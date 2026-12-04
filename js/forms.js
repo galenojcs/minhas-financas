@@ -1,12 +1,12 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=83';
-import * as core from './core.js?v=83';
+import * as db from './db.js?v=84';
+import * as core from './core.js?v=84';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=83';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=83';
-import { txRow } from './rows.js?v=83';
-import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=83';
+import { afterHit, openDebtForm } from './arena.js?v=84';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=84';
+import { txRow } from './rows.js?v=84';
+import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=84';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
@@ -86,6 +86,9 @@ async function saveTransactionForm(form, existing, receipt) {
     tags: core.parseTags($('#f-tags').value),
     paid: cardId ? true : $('#f-paid').checked,
   };
+  // Reembolso só existe no cartão.
+  delete record.refund;
+  if (cardId && form.type === 'expense' && $('#f-refund')?.checked) record.refund = true;
   // Fatura escolhida só é guardada quando difere da que a data indica.
   delete record.invoiceKey;
   const card = cardId && state.cards.find((c) => c.id === cardId);
@@ -111,7 +114,7 @@ async function saveTransactionForm(form, existing, receipt) {
   state.transactions = state.transactions.filter((x) => !ids.has(x.id)).concat(records);
   state.month = core.monthKey(record.date);
   closeSheet(); render();
-  toast(existing ? 'Lançamento atualizado' : records.length > 1 ? `${records.length} lançamentos criados` : 'Lançamento salvo');
+  toast(existing ? 'Lançamento atualizado' : record.refund ? 'Reembolso lançado no cartão' : records.length > 1 ? `${records.length} lançamentos criados` : 'Lançamento salvo');
 }
 
 // Exclui um lançamento (ou ele e os próximos da mesma série).
@@ -222,7 +225,9 @@ export function openTransactionForm(existing, preset = {}) {
       field = document.createElement('div');
       field.id = 'f-invoice-field';
       field.className = 'field';
-      field.innerHTML = '<label for="f-invoice">Fatura</label><select id="f-invoice"></select>';
+      field.innerHTML = `<label for="f-invoice">Fatura</label><select id="f-invoice"></select>
+        <label class="switch" style="margin-top:10px"><input type="checkbox" id="f-refund" ${form.refund ? 'checked' : ''}>
+          <span>Reembolso / estorno: o valor volta para o cartão e abate da fatura</span></label>`;
       $('#f-date').closest('.row2').after(field);
     }
     const date = $('#f-date').value;
@@ -678,9 +683,11 @@ export function openCardSheet(cardId, key) {
     ${inv.remaining || inv.status === 'open' ? '<button class="btn secondary" type="button" data-advance-invoice>Adiantar pagamento da fatura</button>' : ''}
     ${inv.remaining && inv.status !== 'open' ? '<button class="btn secondary" type="button" data-finance-invoice>⚔️ Parcelei esta fatura com o banco</button>' : ''}
     <button class="btn secondary" type="button" data-card-expense>Adicionar despesa neste cartão</button>
+    <button class="btn secondary" type="button" data-card-refund>Lançar reembolso neste cartão</button>
     ${usage.limit ? `<div style="margin:18px 0 6px" class="small"><div class="bar ${usage.ratio >= 1 ? 'over' : usage.ratio >= 0.8 ? 'warn' : ''}"><span style="width:${pct}%"></span></div>
       <div class="bottom muted" style="display:flex;justify-content:space-between;margin-top:4px"><span>Limite usado ${core.formatMoney(usage.used)} de ${core.formatMoney(usage.limit)}</span><span>Disponível ${core.formatMoney(usage.available)}</span></div></div>` : ''}
-    <h3 class="small muted" style="margin-top:18px">Compras nesta fatura (${inv.purchases.length})</h3>
+    ${inv.refunded ? `<p class="small">Reembolsos nesta fatura: <strong class="income">${core.formatMoney(inv.refunded)}</strong> (já descontados do total)</p>` : ''}
+    <h3 class="small muted" style="margin-top:18px">Compras e reembolsos nesta fatura (${inv.purchases.length})</h3>
     ${inv.purchases.length ? `<div class="tx-list" style="box-shadow:none;border:1px solid var(--line)">${inv.purchases.map(txRow).join('')}</div>`
       : '<p class="muted small">Nenhuma compra nesta fatura.</p>'}
     ${inv.payments.length ? `<h3 class="small muted" style="margin-top:18px">Pagamentos e adiantamentos</h3>
@@ -701,6 +708,11 @@ export function openCardSheet(cardId, key) {
         name: `Parcelamento ${card.name}`, kind: 'fatura', invoiceRef: `${card.id}|${key}`,
         accountId: state.accounts.some((a) => a.id === card.payAccountId) ? card.payAccountId : undefined,
       });
+    }
+    if (e.target.closest('[data-card-refund]')) {
+      const { closing } = core.invoiceDates(card, key);
+      const date = inv.status === 'open' ? today : closing;
+      return openTransactionForm(null, { type: 'expense', cardId: card.id, accountId: null, paid: true, refund: true, date, invoiceKey: key });
     }
     if (e.target.closest('[data-card-expense]')) {
       return openTransactionForm(null, { type: 'expense', cardId: card.id, accountId: null, paid: true });

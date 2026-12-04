@@ -1,7 +1,7 @@
 // Linha de um lançamento (lista, faturas, chefões, contas a vencer).
 // Fica à parte para formulários e Arena usarem sem importar views.js.
-import * as core from './core.js?v=83';
-import { accById, cardById, catById, esc, state } from './ui.js?v=83';
+import * as core from './core.js?v=84';
+import { accById, cardById, catById, esc, state } from './ui.js?v=84';
 
 export function txRow(t) {
   const onCard = core.isCardPurchase(t);
@@ -24,14 +24,14 @@ export function txRow(t) {
     where = `${esc(from)} → ${esc(card.icon)} ${esc(card.name)} (${core.monthShort(t.invoiceKey)})`;
   } else {
     c = catById(t.categoryId);
-    where = `${esc(c.name)} · ${onCard ? `${esc(cardById(t.cardId).icon)} ${esc(cardById(t.cardId).name)}` : esc(accById(t.accountId).name)}`;
+    where = `${t.refund ? '↩️ Reembolso · ' : ''}${esc(c.name)} · ${onCard ? `${esc(cardById(t.cardId).icon)} ${esc(cardById(t.cardId).name)}` : esc(accById(t.accountId).name)}`;
   }
   // Coluna "Conta" da tabela (computador).
   const col = t.type === 'transfer' || t.type === 'invoice' ? where
     : onCard ? `${esc(cardById(t.cardId).icon)} ${esc(cardById(t.cardId).name)}` : esc(accById(t.accountId).name);
   const isYield = t.type === 'yield';
-  const sign = t.type === 'income' || (isYield && t.amount > 0) ? '+' : t.type === 'expense' || (isYield && t.amount < 0) ? '−' : '';
-  const amtClass = isYield ? (t.amount < 0 ? 'expense' : 'income') : t.type;
+  const sign = t.type === 'income' || t.refund || (isYield && t.amount > 0) ? '+' : t.type === 'expense' || (isYield && t.amount < 0) ? '−' : '';
+  const amtClass = isYield ? (t.amount < 0 ? 'expense' : 'income') : t.refund ? 'income' : t.type;
   const series = core.seriesLabel(t);
   // Compras no cartão e faturas parceladas não têm "pago/pendente": quem diz
   // isso é a fatura. Pagamento de fatura pode estar agendado (data futura).
@@ -50,6 +50,6 @@ export function txRow(t) {
     </button>
     ${togglable
       ? `<button class="pay-btn ${t.paid ? 'on' : ''}" data-toggle="${esc(t.id)}" aria-label="${payLabel}" title="${payLabel}">${t.paid ? '✓' : ''}</button>`
-      : `<span class="pay-btn card-mark" title="${isYield ? 'Rendimento' : onCard ? 'Compra no cartão' : t.advance ? 'Adiantamento de fatura' : 'Pagamento de fatura'}" aria-hidden="true">${isYield ? '📈' : '💳'}</span>`}
+      : `<span class="pay-btn card-mark" title="${isYield ? 'Rendimento' : t.refund ? 'Reembolso no cartão' : onCard ? 'Compra no cartão' : t.advance ? 'Adiantamento de fatura' : 'Pagamento de fatura'}" aria-hidden="true">${isYield ? '📈' : '💳'}</span>`}
   </div>`;
 }
