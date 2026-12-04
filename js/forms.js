@@ -1,12 +1,12 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=82';
-import * as core from './core.js?v=82';
+import * as db from './db.js?v=83';
+import * as core from './core.js?v=83';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=82';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=82';
-import { txRow } from './rows.js?v=82';
-import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=82';
+import { afterHit, openDebtForm } from './arena.js?v=83';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=83';
+import { txRow } from './rows.js?v=83';
+import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=83';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
@@ -671,10 +671,11 @@ export function openCardSheet(cardId, key) {
       <div><small>Fecha em</small><strong>${core.formatDate(inv.closing)}</strong></div>
       <div><small>Vence em</small><strong>${core.formatDate(inv.due)}</strong></div>
     </div>
-    ${inv.paid || inv.credit ? `<p class="small">${inv.paid ? `Pago: <strong class="income">${core.formatMoney(inv.paid)}</strong>` : ''}${inv.paid && inv.credit ? ' · ' : ''}${inv.credit ? `Crédito de faturas anteriores: <strong class="income">${core.formatMoney(inv.credit)}</strong>` : ''}${inv.remaining ? ` · falta <strong class="expense">${core.formatMoney(inv.remaining)}</strong>` : ''}</p>` : ''}
+    ${inv.paid || inv.credit ? `<p class="small">${inv.advanced ? `Adiantado: <strong class="income">${core.formatMoney(inv.advanced)}</strong>${inv.paid > inv.advanced ? ' · ' : ''}` : ''}${inv.paid > inv.advanced ? `Pago: <strong class="income">${core.formatMoney(inv.paid - inv.advanced)}</strong>` : ''}${inv.paid && inv.credit ? ' · ' : ''}${inv.credit ? `Crédito de faturas anteriores: <strong class="income">${core.formatMoney(inv.credit)}</strong>` : ''}${inv.remaining ? ` · falta <strong class="expense">${core.formatMoney(inv.remaining)}</strong>` : ''}</p>` : ''}
     ${inv.creditLeft && inv.status !== 'open' ? `<p class="small muted">Pago a mais: ${core.formatMoney(inv.creditLeft)} ficam de crédito para a próxima fatura.</p>` : ''}
     ${inv.payBy !== inv.due && inv.remaining ? `<p class="small muted">Vence em dia sem expediente: dá para pagar até ${core.formatDate(inv.payBy)} sem atraso.</p>` : ''}
     ${inv.remaining ? `<button class="btn" type="button" data-pay-invoice>Pagar fatura (${core.formatMoney(inv.remaining)})</button>` : ''}
+    ${inv.remaining || inv.status === 'open' ? '<button class="btn secondary" type="button" data-advance-invoice>Adiantar pagamento da fatura</button>' : ''}
     ${inv.remaining && inv.status !== 'open' ? '<button class="btn secondary" type="button" data-finance-invoice>⚔️ Parcelei esta fatura com o banco</button>' : ''}
     <button class="btn secondary" type="button" data-card-expense>Adicionar despesa neste cartão</button>
     ${usage.limit ? `<div style="margin:18px 0 6px" class="small"><div class="bar ${usage.ratio >= 1 ? 'over' : usage.ratio >= 0.8 ? 'warn' : ''}"><span style="width:${pct}%"></span></div>
@@ -682,7 +683,7 @@ export function openCardSheet(cardId, key) {
     <h3 class="small muted" style="margin-top:18px">Compras nesta fatura (${inv.purchases.length})</h3>
     ${inv.purchases.length ? `<div class="tx-list" style="box-shadow:none;border:1px solid var(--line)">${inv.purchases.map(txRow).join('')}</div>`
       : '<p class="muted small">Nenhuma compra nesta fatura.</p>'}
-    ${inv.payments.length ? `<h3 class="small muted" style="margin-top:18px">Pagamentos</h3>
+    ${inv.payments.length ? `<h3 class="small muted" style="margin-top:18px">Pagamentos e adiantamentos</h3>
       <div class="tx-list" style="box-shadow:none;border:1px solid var(--line)">${inv.payments.map(txRow).join('')}</div>` : ''}
     <button class="btn secondary" type="button" data-edit-card style="margin-top:18px">Editar cartão</button>
     <button class="btn secondary" type="button" data-close>Fechar</button>
@@ -692,6 +693,7 @@ export function openCardSheet(cardId, key) {
     const nav = e.target.closest('[data-inv]');
     if (nav) return openCardSheet(cardId, nav.dataset.inv);
     if (e.target.closest('[data-pay-invoice]')) return openPayInvoice(card, key);
+    if (e.target.closest('[data-advance-invoice]')) return openPayInvoice(card, key, { advance: true });
     if (e.target.closest('[data-finance-invoice]')) {
       state.view = 'bosses';
       render();
@@ -709,14 +711,19 @@ export function openCardSheet(cardId, key) {
   });
 }
 
-export function openPayInvoice(card, key) {
+// Pagar ou adiantar (advance) uma fatura. O adiantamento começa sem valor:
+// é sempre um valor específico, menor que a fatura.
+export function openPayInvoice(card, key, { advance = false } = {}) {
   const today = core.todayISO();
   const inv = core.invoiceInfo(card, state.transactions, key, today);
-  openSheet(`Pagar fatura · ${card.name}`, `
+  const month = esc(core.monthLabel(key).toLowerCase());
+  openSheet(`${advance ? 'Adiantar fatura' : 'Pagar fatura'} · ${card.name}`, `
     <form id="pay-form" novalidate>
-      <p class="muted small" style="margin-top:-8px">Fatura de ${esc(core.monthLabel(key).toLowerCase())}, vence ${core.formatDate(inv.due)}. Você pode pagar o total ou só uma parte.</p>
-      <div class="field"><label for="p-amount">Valor pago (R$)</label>
-        <input id="p-amount" class="amount-input" inputmode="decimal" value="${centsToInput(inv.remaining)}"></div>
+      <p class="muted small" style="margin-top:-8px">${advance
+    ? `Fatura de ${month}, vence ${core.formatDate(inv.due)}${inv.remaining ? `, falta ${core.formatMoney(inv.remaining)}` : ''}. O valor adiantado abate desta fatura.`
+    : `Fatura de ${month}, vence ${core.formatDate(inv.due)}. Você pode pagar o total ou só uma parte.`}</p>
+      <div class="field"><label for="p-amount">${advance ? 'Valor adiantado' : 'Valor pago'} (R$)</label>
+        <input id="p-amount" class="amount-input" inputmode="decimal" value="${advance ? '' : centsToInput(inv.remaining)}" ${advance ? 'placeholder="0,00"' : ''}></div>
       <div class="row2">
         <div class="field"><label for="p-account">Pago com a conta</label>
           <select id="p-account">${accountOptions(card.payAccountId)}</select></div>
@@ -725,7 +732,7 @@ export function openPayInvoice(card, key) {
       </div>
       ${receiptFieldHtml()}
       <div class="errors" id="p-errors"></div>
-      <button class="btn" type="submit">Confirmar pagamento</button>
+      <button class="btn" type="submit">${advance ? 'Registrar adiantamento' : 'Confirmar pagamento'}</button>
       <button class="btn secondary" type="button" id="p-back">Voltar</button>
     </form>`);
   $('#p-back').addEventListener('click', () => openCardSheet(card.id, key));
@@ -733,7 +740,7 @@ export function openPayInvoice(card, key) {
   $('#pay-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const record = core.invoicePayment(card, key, {
-      amount: core.parseAmount($('#p-amount').value), accountId: $('#p-account').value, date: $('#p-date').value,
+      amount: core.parseAmount($('#p-amount').value), accountId: $('#p-account').value, date: $('#p-date').value, advance,
     });
     const errors = core.validateTransaction(record);
     if (errors.length) { $('#p-errors').innerHTML = errors.map(esc).join('<br>'); return; }
@@ -742,14 +749,15 @@ export function openPayInvoice(card, key) {
     state.transactions.push(record);
     render();
     openCardSheet(card.id, key);
-    toast(record.paid ? 'Pagamento registrado' : 'Pagamento agendado: marque como pago quando sair da conta');
+    const what = advance ? 'Adiantamento' : 'Pagamento';
+    toast(record.paid ? `${what} registrado` : `${what} agendado: marque como pago quando sair da conta`);
   });
 }
 
 export function openInvoicePaymentDetail(t) {
   const card = cardById(t.cardId);
   const debt = t.financed && state.debts.find((d) => d.id === t.debtId);
-  openSheet(t.financed ? 'Fatura parcelada' : 'Pagamento de fatura', `
+  openSheet(t.financed ? 'Fatura parcelada' : t.advance ? 'Adiantamento de fatura' : 'Pagamento de fatura', `
     <div class="invoice-total">
       <div><small>Valor</small><strong>${core.formatMoney(t.amount)}</strong></div>
       <div><small>Data</small><strong>${core.formatDate(t.date)}</strong></div>
@@ -760,7 +768,7 @@ export function openInvoicePaymentDetail(t) {
     ${t.financed ? '<p class="muted small">O banco quitou esta fatura com um parcelamento: agora quem você paga são as parcelas do chefão. Para desfazer, exclua a dívida na Arena.</p>' : ''}
     <button class="btn secondary" type="button" id="ip-open">Ver fatura</button>
     ${t.financed ? '' : `<button class="btn" type="button" id="ip-save" hidden>Salvar comprovante</button>
-      <button class="btn danger" type="button" id="ip-delete">Excluir pagamento</button>`}
+      <button class="btn danger" type="button" id="ip-delete">Excluir ${t.advance ? 'adiantamento' : 'pagamento'}</button>`}
     <button class="btn secondary" type="button" data-close>Fechar</button>`);
   $('#ip-open').addEventListener('click', () => openCardSheet(t.cardId, t.invoiceKey));
   if (!t.financed) {
@@ -775,11 +783,11 @@ export function openInvoicePaymentDetail(t) {
     });
   }
   $('#ip-delete')?.addEventListener('click', async () => {
-    if (!confirm('Excluir este pagamento? A fatura volta a ficar em aberto.')) return;
+    if (!confirm(`Excluir este ${t.advance ? 'adiantamento' : 'pagamento'}? O valor volta a ficar em aberto na fatura.`)) return;
     await forgetReceipts([t]);
     await db.remove('transactions', t.id);
     state.transactions = state.transactions.filter((x) => x.id !== t.id);
-    closeSheet(); render(); toast('Pagamento excluído');
+    closeSheet(); render(); toast(t.advance ? 'Adiantamento excluído' : 'Pagamento excluído');
   });
 }
 

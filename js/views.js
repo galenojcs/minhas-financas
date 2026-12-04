@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=82';
-import { donut, bars, line } from './charts.js?v=82';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=82';
-import { syncReminderQueue } from './files.js?v=82';
-import { goalMini, viewGoals } from './goals-ui.js?v=82';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=82';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=82';
-import { txRow } from './rows.js?v=82';
+import * as core from './core.js?v=83';
+import { donut, bars, line } from './charts.js?v=83';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=83';
+import { syncReminderQueue } from './files.js?v=83';
+import { goalMini, viewGoals } from './goals-ui.js?v=83';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=83';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=83';
+import { txRow } from './rows.js?v=83';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -255,7 +255,7 @@ export function searchText(t) {
   if (t.toAccountId) parts.push(accById(t.toAccountId).name);
   if (t.cardId) parts.push(cardById(t.cardId).name);
   if (t.type === 'transfer') parts.push('transferencia');
-  if (t.type === 'invoice') parts.push('fatura pagamento');
+  if (t.type === 'invoice') parts.push(t.advance ? 'fatura adiantamento' : 'fatura pagamento');
   return core.normalizeText(parts.join(' '));
 }
 
@@ -722,10 +722,12 @@ function cardBox(card, closedTab, today) {
   const paidOff = covered && !inv.remaining && inv.total;
   const rows = closedTab ? `
       <div class="cbox-line"><span>Valor da fatura</span><strong class="${paidOff ? 'income' : 'expense'}">${core.formatMoney(inv.total)}</strong></div>
+      ${inv.advanced ? `<div class="cbox-line"><span>Adiantado</span><strong class="income">${core.formatMoney(inv.advanced)}</strong></div>` : ''}
       ${covered ? `<div class="cbox-line"><span>${inv.remaining ? 'Falta pagar' : 'Pago'}</span><strong>${core.formatMoney(inv.remaining || covered)}</strong></div>` : ''}
       <div class="cbox-line"><span>Vence em</span><strong>${longDate(inv.due)}</strong></div>`
     : `
       <div class="cbox-line"><span>Valor parcial</span><strong class="expense">${core.formatMoney(covered ? inv.remaining : inv.total)}</strong></div>
+      ${inv.advanced ? `<div class="cbox-line"><span>Adiantado</span><strong class="income">${core.formatMoney(inv.advanced)}</strong></div>` : ''}
       <div class="cbox-line"><span>Fecha em</span><strong>${longDate(inv.closing)}</strong></div>`;
   return `<div class="card cbox" style="--card-color:${esc(card.color || 'var(--primary)')}">
     <div class="cbox-head">

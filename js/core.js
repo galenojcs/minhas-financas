@@ -467,7 +467,8 @@ export function repairTransactions(transactions, accounts) {
 
 // Todas as faturas de um cartão, numa passada só, em ordem. O que for pago a
 // mais numa fatura vira crédito e abate das seguintes, como no banco.
-//   paid: pagamentos desta fatura · credit: crédito usado de faturas anteriores
+//   paid: pagamentos desta fatura (adiantamentos inclusive) · advanced: só os adiantamentos
+//   credit: crédito usado de faturas anteriores
 //   remaining: o que falta (total − pago − crédito) · creditLeft: crédito que sobra
 // Pagamento agendado (paid: false) já cobre a fatura, mas a situação fica
 // "Pagamento agendado" até ser marcado como pago.
@@ -512,6 +513,7 @@ function buildCardInvoices(card, transactions, today, extraKeys = []) {
     const { purchases, payments } = byKey.get(key);
     const total = purchases.reduce((s, t) => s + t.amount, 0);
     const paid = payments.reduce((s, t) => s + t.amount, 0);
+    const advanced = payments.reduce((s, t) => s + (t.advance ? t.amount : 0), 0);
     const credit = Math.min(carry, Math.max(total - paid, 0));
     const remaining = Math.max(total - paid - credit, 0);
     carry = Math.max(paid + carry - total, 0);
@@ -523,7 +525,7 @@ function buildCardInvoices(card, transactions, today, extraKeys = []) {
     else if (remaining === 0) status = !total ? 'empty' : financed ? 'financed' : scheduled ? 'scheduled' : 'paid';
     else status = today > payBy ? 'overdue' : 'closed';
     result.set(key, {
-      card, key, purchases: sortByDateDesc(purchases), payments, total, paid, credit, remaining,
+      card, key, purchases: sortByDateDesc(purchases), payments, total, paid, advanced, credit, remaining,
       creditLeft: carry, closing, due, payBy, status, financed,
     });
   }
@@ -1082,11 +1084,17 @@ export function cardBosses(cards, transactions, today = todayISO()) {
 
 // Pagamento de fatura. Com data futura fica agendado (paid: false): só sai
 // do saldo atual quando for marcado como pago.
-export function invoicePayment(card, key, { amount, accountId, date, today = todayISO() }) {
-  return {
+// Adiantamento (advance: true): um valor pago antes do vencimento, por conta
+// da fatura. Abate da fatura como qualquer pagamento, mas aparece com nome
+// próprio para não ser confundido com o pagamento da fatura.
+export function invoicePayment(card, key, { amount, accountId, date, advance = false, today = todayISO() }) {
+  const record = {
     id: uid(), createdAt: Date.now(), type: 'invoice', paid: !!date && date <= today,
-    amount, accountId, cardId: card.id, invoiceKey: key, date, description: `Fatura ${card.name}`,
+    amount, accountId, cardId: card.id, invoiceKey: key, date,
+    description: `${advance ? 'Adiantamento fatura' : 'Fatura'} ${card.name}`,
   };
+  if (advance) record.advance = true;
+  return record;
 }
 
 // Parcelamento de fatura: o banco quita a fatura (registro sem conta) e a

@@ -766,6 +766,13 @@ test('montar registros: pagamento de fatura e extrato importado', () => {
   const p = core.invoicePayment({ id: 'c', name: 'Roxo' }, '2026-03', { amount: 500, accountId: 'a', date: '2026-03-20', today: '2026-03-10' });
   eq([p.type, p.paid, p.cardId, p.invoiceKey, p.description], ['invoice', false, 'c', '2026-03', 'Fatura Roxo'], 'data futura fica agendado');
   eq(core.validateTransaction(p), []);
+  const adv = core.invoicePayment({ id: 'c', name: 'Roxo' }, '2026-03', { amount: 300, accountId: 'a', date: '2026-03-05', advance: true, today: '2026-03-10' });
+  eq([adv.paid, adv.advance, adv.description], [true, true, 'Adiantamento fatura Roxo']);
+  eq(core.validateTransaction(adv), []);
+  const card = { id: 'c', name: 'Roxo', closingDay: 1, dueDay: 10 };
+  const buy = { id: 'b', type: 'expense', amount: 1000, cardId: 'c', date: '2026-02-20', invoiceKey: '2026-03', paid: true };
+  const inv = core.invoiceInfo(card, [buy, adv], '2026-03', '2026-03-05');
+  eq([inv.paid, inv.advanced, inv.remaining, inv.status], [300, 300, 700, 'closed'], 'adiantamento abate da fatura fechada');
   const rows = [{ type: 'expense', value: 1250, description: 'PADARIA', date: '2026-03-01', categoryId: 'cx', amount: -1250, importId: '' }];
   const [acc] = core.statementRecords(rows, 'a');
   eq([acc.accountId, acc.cardId, acc.importId], ['a', null, 'imp:2026-03-01:-1250:padaria']);

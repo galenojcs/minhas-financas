@@ -1,13 +1,13 @@
 // Arena: o herói e os chefões (dívidas).
-import * as db from './db.js?v=82';
-import * as core from './core.js?v=82';
-import * as art from './bosses-art.js?v=82';
-import * as hero from './hero.js?v=82';
-import * as heroArt from './hero-art.js?v=82';
-import { openTransactionForm, togglePaid } from './forms.js?v=82';
-import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=82';
-import { txRow } from './rows.js?v=82';
-import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=82';
+import * as db from './db.js?v=83';
+import * as core from './core.js?v=83';
+import * as art from './bosses-art.js?v=83';
+import * as hero from './hero.js?v=83';
+import * as heroArt from './hero-art.js?v=83';
+import { openTransactionForm, togglePaid } from './forms.js?v=83';
+import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=83';
+import { txRow } from './rows.js?v=83';
+import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=83';
 
 // ---- Herói --------------------------------------------------------------
 

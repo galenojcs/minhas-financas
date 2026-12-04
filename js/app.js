@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=82';
-import * as core from './core.js?v=82';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=82';
-import { exportBackup, importBackup, openHomeSettings, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=82';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=82';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=82';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=82';
-import { load } from './data.js?v=82';
-import { $, closeSheet, emptyState, initHideValues, render, setTheme, state, toast, toggleHideValues } from './ui.js?v=82';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=82';
+import * as db from './db.js?v=83';
+import * as core from './core.js?v=83';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=83';
+import { exportBackup, importBackup, openHomeSettings, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=83';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=83';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=83';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=83';
+import { load } from './data.js?v=83';
+import { $, closeSheet, emptyState, initHideValues, render, setTheme, state, toast, toggleHideValues } from './ui.js?v=83';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=83';
 
 const SEARCH_PAUSE_MS = 200;
 

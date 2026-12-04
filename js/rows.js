@@ -1,7 +1,7 @@
 // Linha de um lançamento (lista, faturas, chefões, contas a vencer).
 // Fica à parte para formulários e Arena usarem sem importar views.js.
-import * as core from './core.js?v=82';
-import { accById, cardById, catById, esc, state } from './ui.js?v=82';
+import * as core from './core.js?v=83';
+import { accById, cardById, catById, esc, state } from './ui.js?v=83';
 
 export function txRow(t) {
   const onCard = core.isCardPurchase(t);
@@ -19,7 +19,7 @@ export function txRow(t) {
     where = esc(accById(t.accountId).name);
   } else if (t.type === 'invoice') {
     const card = cardById(t.cardId);
-    c = { name: `Fatura ${card.name}`, icon: '💳', color: card.color };
+    c = { name: `${t.advance ? 'Adiantamento fatura' : 'Fatura'} ${card.name}`, icon: '💳', color: card.color };
     const from = t.financed ? `⚔️ ${state.debts.find((d) => d.id === t.debtId)?.name || 'Parcelamento'}` : accById(t.accountId).name;
     where = `${esc(from)} → ${esc(card.icon)} ${esc(card.name)} (${core.monthShort(t.invoiceKey)})`;
   } else {
@@ -50,6 +50,6 @@ export function txRow(t) {
     </button>
     ${togglable
       ? `<button class="pay-btn ${t.paid ? 'on' : ''}" data-toggle="${esc(t.id)}" aria-label="${payLabel}" title="${payLabel}">${t.paid ? '✓' : ''}</button>`
-      : `<span class="pay-btn card-mark" title="${isYield ? 'Rendimento' : onCard ? 'Compra no cartão' : 'Pagamento de fatura'}" aria-hidden="true">${isYield ? '📈' : '💳'}</span>`}
+      : `<span class="pay-btn card-mark" title="${isYield ? 'Rendimento' : onCard ? 'Compra no cartão' : t.advance ? 'Adiantamento de fatura' : 'Pagamento de fatura'}" aria-hidden="true">${isYield ? '📈' : '💳'}</span>`}
   </div>`;
 }
