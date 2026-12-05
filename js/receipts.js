@@ -6,10 +6,10 @@
 // próxima sincronização ele sobe para "Guardião · Comprovantes/ano/mês" e o
 // lançamento passa a guardar o id do arquivo (que vai para os outros
 // aparelhos pela sincronização normal).
-import * as db from './db.js?v=85';
-import * as core from './core.js?v=85';
-import * as sync from './sync.js?v=85';
-import { $, esc, state, toast } from './ui.js?v=85';
+import * as db from './db.js?v=86';
+import * as core from './core.js?v=86';
+import * as sync from './sync.js?v=86';
+import { $, esc, state, toast } from './ui.js?v=86';
 
 const ACCEPT = 'image/*,application/pdf';
 const MAX_SIDE = 2000; // fotos maiores são reduzidas (continuam legíveis)

@@ -1,12 +1,12 @@
 // Formulários: lançamento, conta, cartão, fatura, planejamento e categorias.
-import * as db from './db.js?v=85';
-import * as core from './core.js?v=85';
+import * as db from './db.js?v=86';
+import * as core from './core.js?v=86';
 // forms e arena se importam (um abre o formulário do outro). É seguro: só
 // funções chamadas depois do carregamento, nada usado na hora da importação.
-import { afterHit, openDebtForm } from './arena.js?v=85';
-import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=85';
-import { txRow } from './rows.js?v=85';
-import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=85';
+import { afterHit, openDebtForm } from './arena.js?v=86';
+import { $, accById, accountOptions, cardById, catById, centsToInput, closeSheet, EMOJIS, emojiPicker, esc, focusSoon, openSheet, PAID_LABEL, planFor, render, state, toast } from './ui.js?v=86';
+import { txRow } from './rows.js?v=86';
+import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=86';
 
 // HTML do formulário de lançamento (novo ou edição).
 function transactionFormHtml(form, existing, tagSuggest) {
@@ -58,6 +58,14 @@ function transactionFormHtml(form, existing, tagSuggest) {
           <input id="f-count" type="number" min="2" max="120" value="2" inputmode="numeric" aria-label="Quantidade de meses" hidden>
         </div>
         <p class="muted small" id="f-repeat-hint"></p></div>`}
+      <details class="field fee-field" id="f-fee-field" ${form.fee || form.feeAll ? 'open' : ''}>
+        <summary>Teve juros, multa ou encargos?</summary>
+        <label class="switch"><input type="checkbox" id="f-fee-all" ${form.feeAll || (form.fee && form.fee === form.amount) ? 'checked' : ''}>
+          <span>Todo o valor é juros, multa ou encargo (ex.: juros do cartão, IOF)</span></label>
+        <div id="f-fee-part"><label for="f-fee">Quanto do valor foi juros ou multa (R$)</label>
+          <input id="f-fee" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${form.fee && form.fee !== form.amount ? centsToInput(form.fee) : ''}"></div>
+        <p class="muted small">O valor acima é o total pago, já com os juros. Essa parte entra no relatório "Juros e multas" do mês.</p>
+      </details>
       ${receiptFieldHtml(existing)}
       <div class="errors" id="f-errors"></div>
       <button class="btn" type="submit">Salvar</button>
@@ -94,6 +102,15 @@ async function saveTransactionForm(form, existing, receipt) {
   const card = cardId && state.cards.find((c) => c.id === cardId);
   const invoice = card && $('#f-invoice')?.value;
   if (invoice && record.date && invoice !== core.invoiceKeyFor(card, record.date)) record.invoiceKey = invoice;
+  // Juros/multa: só em despesa; "todo o valor" = o valor inteiro.
+  delete record.fee;
+  delete record.feeAll;
+  if (form.type === 'expense' && !record.refund) {
+    const rawFee = $('#f-fee').value.trim();
+    if ($('#f-fee-all').checked) record.fee = record.amount;
+    else if (rawFee) record.fee = core.parseAmount(rawFee);
+    if (record.fee === 0) delete record.fee;
+  }
   const errors = core.validateTransaction(record);
   if (errors.length) { $('#f-errors').innerHTML = errors.map(esc).join('<br>'); return; }
 
@@ -106,8 +123,8 @@ async function saveTransactionForm(form, existing, receipt) {
     records = core.buildSeries(record, mode, count);
     if (cardId) records.forEach((r) => { r.paid = true; });
   }
-  // Comprovante: só no primeiro lançamento da série (é o da compra/pagamento).
-  records.slice(1).forEach((r) => { delete r.receipt; });
+  // Comprovante e juros: só no primeiro lançamento da série (é o da compra/pagamento).
+  records.slice(1).forEach((r) => { delete r.receipt; delete r.fee; });
   await applyReceipt(records[0], receipt.choice, existing);
   await db.putMany('transactions', records);
   const ids = new Set(records.map((r) => r.id));
@@ -164,6 +181,7 @@ export function openTransactionForm(existing, preset = {}) {
     const transfer = form.type === 'transfer';
     $('#f-cat-field').hidden = transfer;
     $('#f-to-field').hidden = !transfer;
+    $('#f-fee-field').hidden = form.type !== 'expense';
     $('#f-account-label').textContent = transfer ? 'Da conta' : form.type === 'expense' && state.cards.length ? 'Conta ou cartão' : 'Conta';
     $('#f-paid-label').textContent = PAID_LABEL[form.type];
     $('#cat-grid').innerHTML = catsHtml();
@@ -319,6 +337,9 @@ export function openTransactionForm(existing, preset = {}) {
 
   refreshType();
   refreshTagChips();
+  const refreshFee = () => { $('#f-fee-part').hidden = $('#f-fee-all').checked; };
+  refreshFee();
+  $('#f-fee-all').addEventListener('change', refreshFee);
   const receipt = bindReceiptField(existing);
   if (!existing) focusSoon('#f-amount');
 
@@ -401,16 +422,68 @@ export function openTransactionForm(existing, preset = {}) {
   });
 }
 
+// Conta vencida: antes de marcar como paga, pergunta quanto saiu de fato
+// (com juros e multa). Compra no cartão não passa por aqui (quem paga é a fatura).
+export const needsLateCheck = (t) => t.type === 'expense' && !t.paid && !core.isCardPurchase(t) && core.isLate(t.date);
+
 export async function togglePaid(id) {
   const t = state.transactions.find((x) => x.id === id);
   if (!t) return;
+  if (needsLateCheck(t)) return openLateFeeSheet(t);
   const debt = t.debtId && state.debts.find((d) => d.id === t.debtId);
   const before = debt && core.debtStatus(debt, state.transactions);
+  const hadFee = t.paid && t.fee;
+  // Voltar para pendente tira os juros: a conta volta ao valor original.
+  if (hadFee) { t.amount = core.withoutLateFee(t).amount; delete t.fee; }
   t.paid = !t.paid;
   await db.put('transactions', t);
   render();
   if (debt && t.paid) return afterHit(debt, before, t.amount);
-  toast(t.paid ? (t.type === 'income' ? 'Marcado como recebido' : 'Marcado como pago') : 'Marcado como pendente');
+  toast(t.paid ? (t.type === 'income' ? 'Marcado como recebido' : 'Marcado como pago')
+    : hadFee ? 'Marcado como pendente (os juros e a multa foram tirados)' : 'Marcado como pendente');
+}
+
+// "Pagou com atraso?": o valor pago de fato. A diferença para o valor da
+// conta vira juros/multa (relatório "Juros e multas" do mês).
+export function openLateFeeSheet(t, { reopen = false } = {}) {
+  const base = t.amount - (t.fee || 0);
+  const days = core.daysBetween(t.date, core.todayISO());
+  openSheet('Conta paga com atraso', `
+    <form id="late-form" novalidate>
+      <p style="margin-top:-6px"><strong>${esc(t.description || catById(t.categoryId).name)}</strong> venceu em
+        ${core.formatDate(t.date)} (${days} ${days === 1 ? 'dia' : 'dias'} atrás) e vale <strong>${core.formatMoney(base)}</strong>.</p>
+      <div class="field"><label for="l-paid">Quanto você pagou de fato (R$)</label>
+        <input id="l-paid" class="amount-input" inputmode="decimal" value="${centsToInput(base)}"></div>
+      <p class="small" id="l-hint">Se o boleto veio com juros ou multa, digite o total pago: a diferença entra no relatório de juros e multas do mês.</p>
+      <div class="errors" id="l-errors"></div>
+      <button class="btn" type="submit">Confirmar pagamento</button>
+      <button class="btn secondary" type="button" id="l-plain">Paguei só ${core.formatMoney(base)} (sem juros)</button>
+      <button class="btn secondary" type="button" data-close>Cancelar</button>
+    </form>`);
+  focusSoon('#l-paid');
+  const input = $('#l-paid');
+  input.select?.();
+  input.addEventListener('input', () => {
+    const v = core.parseAmount(input.value);
+    $('#l-hint').innerHTML = Number.isFinite(v) && v > base
+      ? `Juros e multa: <strong class="expense">${core.formatMoney(v - base)}</strong>. Vão para o relatório de juros e multas do mês.`
+      : 'Se o boleto veio com juros ou multa, digite o total pago: a diferença entra no relatório de juros e multas do mês.';
+  });
+  const finish = async (paidTotal) => {
+    const { record, error } = core.withLateFee(t, paidTotal);
+    if (error) { $('#l-errors').textContent = error; return; }
+    const debt = t.debtId && state.debts.find((d) => d.id === t.debtId);
+    const before = debt && core.debtStatus(debt, state.transactions);
+    Object.assign(t, record);
+    if (!record.fee) delete t.fee;
+    await db.put('transactions', t);
+    closeSheet();
+    render();
+    if (debt) return afterHit(debt, before, base, { reopen });
+    toast(t.fee ? `Pago · ${core.formatMoney(t.fee)} de juros e multa registrados` : 'Marcado como pago');
+  };
+  $('#l-plain').addEventListener('click', () => finish(base));
+  $('#late-form').addEventListener('submit', (e) => { e.preventDefault(); finish(core.parseAmount(input.value)); });
 }
 
 // ---- Contas -------------------------------------------------------------
@@ -687,6 +760,7 @@ export function openCardSheet(cardId, key) {
     ${inv.remaining && inv.status !== 'open' ? '<button class="btn secondary" type="button" data-finance-invoice>⚔️ Parcelei esta fatura com o banco</button>' : ''}
     <button class="btn secondary" type="button" data-card-expense>Adicionar despesa neste cartão</button>
     <button class="btn secondary" type="button" data-card-refund>Lançar reembolso neste cartão</button>
+    <button class="btn secondary" type="button" data-card-fee>Lançar juros e encargos neste cartão</button>
     ${usage.limit ? `<div style="margin:18px 0 6px" class="small"><div class="bar ${usage.ratio >= 1 ? 'over' : usage.ratio >= 0.8 ? 'warn' : ''}"><span style="width:${pct}%"></span></div>
       <div class="bottom muted" style="display:flex;justify-content:space-between;margin-top:4px"><span>Limite usado ${core.formatMoney(usage.used)} de ${core.formatMoney(usage.limit)}</span><span>Disponível ${core.formatMoney(usage.available)}</span></div></div>` : ''}
     ${inv.refunded ? `<p class="small">Reembolsos nesta fatura: <strong class="income">${core.formatMoney(inv.refunded)}</strong> (já descontados do total)</p>` : ''}
@@ -717,6 +791,15 @@ export function openCardSheet(cardId, key) {
       const date = inv.status === 'open' ? today : closing;
       return openTransactionForm(null, { type: 'expense', cardId: card.id, accountId: null, paid: true, refund: true, date, invoiceKey: key });
     }
+    // Juros do rotativo, multa e IOF que o banco cobra na fatura: todo o valor é encargo.
+    if (e.target.closest('[data-card-fee]')) {
+      const { closing } = core.invoiceDates(card, key);
+      return openTransactionForm(null, {
+        type: 'expense', cardId: card.id, accountId: null, paid: true, feeAll: true,
+        categoryId: core.DEBT_CATEGORY_ID, description: `Juros e encargos ${card.name}`,
+        date: inv.status === 'open' ? today : closing, invoiceKey: key,
+      });
+    }
     if (e.target.closest('[data-card-expense]')) {
       return openTransactionForm(null, { type: 'expense', cardId: card.id, accountId: null, paid: true });
     }
@@ -739,6 +822,8 @@ export function openPayInvoice(card, key, { advance = false } = {}) {
       <p class="muted small" style="margin-top:-8px">${advance
     ? `Fatura de ${month}, vence ${core.formatDate(inv.due)}${inv.remaining ? `, falta ${core.formatMoney(inv.remaining)}` : ''}. O valor adiantado abate desta fatura.`
     : `Fatura de ${month}, vence ${core.formatDate(inv.due)}. Você pode pagar o total ou só uma parte.`}</p>
+      ${!advance && inv.status === 'overdue' ? `<p class="small warn-note">⏰ Fatura paga com atraso: o banco cobra juros, multa e IOF, quase sempre na próxima fatura.
+        Quando vierem, use "Lançar juros e encargos" no cartão para eles entrarem no relatório de juros e multas.</p>` : ''}
       <div class="field"><label for="p-amount">${advance ? 'Valor adiantado' : 'Valor pago'} (R$)</label>
         <input id="p-amount" class="amount-input" inputmode="decimal" value="${advance ? '' : centsToInput(inv.remaining)}" ${advance ? 'placeholder="0,00"' : ''}></div>
       <div class="row2">

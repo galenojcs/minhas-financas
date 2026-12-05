@@ -50,10 +50,13 @@
       { ...base, id: 't4', type: 'expense', amount: 45000, description: 'Tênis', categoryId: 'cat-lazer', accountId: null, cardId: 'k', date: day(-40) },
       { ...base, id: 't5', type: 'transfer', amount: 20000, description: 'Aplicação', accountId: 'acc-carteira', toAccountId: 'inv', date: day(-1) },
       { ...base, id: 't6', type: 'yield', amount: 800, description: 'Rendimento', accountId: 'inv', date: day(-1) },
+      { ...base, id: 't7', type: 'expense', amount: 20600, fee: 600, description: 'Água', categoryId: 'cat-contas', accountId: 'acc-carteira', date: day(-1) },
+      { ...base, id: 't8', type: 'expense', amount: 15000, description: 'Internet', categoryId: 'cat-contas', accountId: 'acc-carteira', date: day(-6), paid: false },
+      { ...base, id: 't9', type: 'expense', amount: 3500, fee: 3500, description: 'Juros e encargos Cartão', categoryId: 'cat-dividas', accountId: null, cardId: 'k', date: day(-1) },
       { ...base, id: 'p1', type: 'expense', amount: 25000, description: 'Empréstimo', categoryId: 'cat-dividas', accountId: 'acc-carteira', date: day(5), paid: false, debtId: 'debt-1', seriesId: 'debt-debt-1', seriesMode: 'installments', seriesIndex: 1, seriesCount: 2 },
       { ...base, id: 'p2', type: 'expense', amount: 25000, description: 'Empréstimo', categoryId: 'cat-dividas', accountId: 'acc-carteira', date: day(35), paid: false, debtId: 'debt-1', seriesId: 'debt-debt-1', seriesMode: 'installments', seriesIndex: 2, seriesCount: 2 },
     ]);
-    await db.put('debts', { id: 'debt-1', name: 'Empréstimo', kind: 'emprestimo', installmentValue: 25000, installments: 2, paidBefore: 0, firstDue: day(5), accountId: 'acc-carteira', monthlyRate: 2, model: 'goblin', createdAt: 1 });
+    await db.put('debts', { id: 'debt-1', name: 'Empréstimo', kind: 'emprestimo', installmentValue: 25000, installments: 2, paidBefore: 0, firstDue: day(5), accountId: 'acc-carteira', monthlyRate: 2, borrowed: 45000, model: 'goblin', createdAt: 1 });
     await db.put('goals', { id: 'g', name: 'Reserva', icon: '🛟', color: '#3a9be8', target: 300000, deadline: day(200), deposits: [{ id: 'd', amount: 50000, date: day(-10) }], emergency: true, createdAt: 1 });
     await db.put('plans', { month: day(0).slice(0, 7), income: 500000, savingsPct: 10, limits: { 'cat-mercado': 10000 }, cardMode: 'purchase' });
     await db.put('profile', { id: 'hero', hero: 'arqueira', name: 'Teste' });
@@ -99,9 +102,11 @@
 
     await step('calendário', async () => { click('.tabbar [data-view="list"]'); await wait(100); click('[data-list-mode="calendar"]'); }, viewFilled);
     await step('relatórios', async () => { click('.tabbar [data-view="home"]'); await wait(100); click('[data-go="reports"]'); }, viewFilled);
-    for (const tab of ['categories', 'daily', 'monthly', 'tags']) {
+    for (const tab of ['categories', 'daily', 'monthly', 'tags', 'interest']) {
       await step(`relatório ${tab}`, () => click(`[data-report-tab="${tab}"]`), viewFilled);
     }
+    await step('juros e multas mostram o total do mês', () => {}, () => (/Juros e multas pagos/.test(doc().getElementById('view').textContent) ? '' : 'relatório de juros não apareceu'));
+    await step('meu desempenho', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="performance"]'); }, viewFilled);
     await step('cartões', () => click('.tabbar [data-view="cards"]'), viewFilled);
     await step('categorias', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="categories"]'); }, viewFilled);
     await step('objetivos', async () => { click('.tabbar [data-view="home"]'); await wait(100); click('[data-go="goals"], [data-action="goals"]'); }, viewFilled);
@@ -117,6 +122,19 @@
       ['nova dívida', async () => { click('.tabbar [data-view="bosses"]'); await wait(100); click('[data-action="new-debt"]'); }],
       ['planejamento', async () => { click('.tabbar [data-view="budget"]'); await wait(100); click('[data-action="plan-edit"], [data-action="plan-new"]'); }],
       ['nova categoria', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="categories"]'); await wait(100); click('[data-action="new-category"]'); }],
+      ['conta paga com atraso', async () => {
+        click('.tabbar [data-view="list"]'); await wait(100);
+        doc().querySelector('[data-list-mode="list"]')?.click(); await wait(100);
+        if (!doc().querySelector('[data-toggle="t8"]')) { click('#prev-month'); await wait(150); }
+        click('[data-toggle="t8"]');
+        await wait(100);
+        if (!doc().getElementById('late-form')) throw new Error('não perguntou quanto foi pago');
+      }],
+      ['juros e encargos do cartão', async () => {
+        click('.tabbar [data-view="home"]'); await wait(100); click('[data-card]'); await wait(100); click('[data-card-fee]');
+        await wait(100);
+        if (!doc().getElementById('f-fee-all')?.checked) throw new Error('o formulário não marcou "todo o valor é juros"');
+      }],
       ['lembretes', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="reminders"]'); }],
       ['exportar CSV', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="export-csv"]'); }],
     ];

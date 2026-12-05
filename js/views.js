@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=85';
-import { donut, bars, line } from './charts.js?v=85';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=85';
-import { syncReminderQueue } from './files.js?v=85';
-import { goalMini, viewGoals } from './goals-ui.js?v=85';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=85';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=85';
-import { txRow } from './rows.js?v=85';
+import * as core from './core.js?v=86';
+import { donut, bars, line } from './charts.js?v=86';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=86';
+import { syncReminderQueue } from './files.js?v=86';
+import { goalMini, viewGoals } from './goals-ui.js?v=86';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=86';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=86';
+import { txRow } from './rows.js?v=86';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -243,6 +243,8 @@ export function viewHome() {
       <span class="perf-mini-ico" aria-hidden="true">${perf.savedPct === null || perf.savedPct < 0 ? '🥀' : '🌱'}</span>
       <span><small class="muted">Economia do mês</small><strong>${perf.savedPct === null ? 'Sem receitas no mês' : perf.savedPct >= 0 ? `Você guardou <span class="income">${perf.savedPct}%</span> dos ganhos` : `Gastou <span class="expense">${-perf.savedPct}%</span> a mais do que ganhou`}</strong></span>
       <span class="kpi-go" aria-hidden="true">›</span></button>` : '', 'economy')}
+
+    ${block(6, shown('interest') ? interestTile(today) : '', 'interest')}
 
     </div>
     </div>`;
@@ -544,6 +546,8 @@ export function viewReports() {
           : emptyState('#️⃣', 'Nenhum lançamento com tag neste mês.<br>Adicione tags ao criar ou editar um lançamento.')}
         ${rows.length ? '<p class="muted small" style="margin:10px 0 0">Um lançamento com duas tags conta nas duas. Toque numa tag para ver os lançamentos.</p>' : ''}
       </section>`;
+  } else if (state.reportTab === 'interest') {
+    body = interestReportHtml();
   } else {
     const series = core.monthlySeries(state.transactions, state.month, state.reportPeriod);
     const period = (n) => `<button class="chip ${state.reportPeriod === n ? 'active' : ''}" data-report-period="${n}">${n} meses</button>`;
@@ -563,7 +567,112 @@ export function viewReports() {
         <div><span class="muted">Balanço</span><strong class="${s.balance < 0 ? 'expense' : ''}">${core.formatMoney(s.balance)}</strong></div></div>`).join('')}</section>`;
   }
 
-  return `<div class="segmented four" style="margin-bottom:14px">${tab('categories', 'Categorias')}${tab('daily', 'Por dia')}${tab('monthly', 'Mensal')}${tab('tags', 'Tags')}</div>${body}`;
+  return `<div class="segmented five" style="margin-bottom:14px">${tab('categories', 'Categorias')}${tab('daily', 'Por dia')}${tab('monthly', 'Mensal')}${tab('tags', 'Tags')}${tab('interest', 'Juros')}</div>${body}`;
+}
+
+// ---- Juros e multas ------------------------------------------------------
+// Quanto o dinheiro custou no mês: multas e juros por atraso (dava para
+// evitar) e os juros embutidos nas parcelas (contratados).
+function interestDetail(g, i) {
+  const t = i.tx;
+  if (g === 'late') return `pagou ${core.formatMoney(t.amount)} · a conta era ${core.formatMoney(t.amount - t.fee)}`;
+  if (g === 'card') return `${esc(cardById(t.cardId).icon)} ${esc(cardById(t.cardId).name)}`;
+  const label = core.seriesLabel(t);
+  return `parcela${label && label !== 'fixo mensal' ? ` ${esc(label)}` : ''} de ${core.formatMoney(t.amount)}`;
+}
+
+function interestReportHtml() {
+  const key = state.month;
+  const r = core.interestReport(state.transactions, state.debts, key);
+  const prev = core.interestReport(state.transactions, state.debts, core.shiftMonth(key, -1));
+  const hist = core.interestHistory(state.transactions, state.debts, key, 12);
+  const year = hist.reduce((s, h) => s + h.total, 0);
+  const month = core.monthLabel(key).split(' ')[0].toLowerCase();
+  const money = core.formatMoney;
+  let compare = '';
+  if (r.total && prev.total) {
+    const pct = Math.round(((r.total - prev.total) / prev.total) * 100);
+    compare = pct === 0 ? 'O mesmo que no mês anterior.'
+      : `<b class="${pct > 0 ? 'expense' : 'income'}">${Math.abs(pct)}% ${pct > 0 ? 'a mais' : 'a menos'}</b> que no mês anterior (${money(prev.total)}).`;
+  } else if (!r.total && prev.total) compare = `No mês anterior foram ${money(prev.total)}. 👏`;
+  else if (r.total) compare = 'No mês anterior não houve juros nem multas.';
+
+  const groups = Object.entries(core.INTEREST_GROUPS).filter(([g]) => r.groups[g].items.length).map(([g, info]) => `
+    <section class="card"><div class="card-head"><h3>${info.icon} ${esc(info.label)}</h3>
+      <strong class="expense">${money(r.groups[g].total)}</strong></div>
+      ${info.avoidable ? '<p class="muted small" style="margin:-4px 0 6px">Dava para evitar pagando em dia.</p>' : ''}
+      ${r.groups[g].items.map((i) => `<button class="report-row interest-row" data-edit="${esc(i.tx.id)}">
+        <span class="ico">${esc(catById(i.tx.categoryId).icon)}</span>
+        <span class="info"><strong>${esc(i.tx.description || catById(i.tx.categoryId).name)}</strong>
+          <small class="muted">${core.formatDate(i.tx.date)} · ${interestDetail(g, i)}</small></span>
+        <span class="right"><strong class="expense">${money(i.value)}</strong></span></button>`).join('')}
+    </section>`).join('');
+
+  const last6 = hist.slice(-6);
+  const max = Math.max(...last6.map((h) => h.total), 1);
+  const history = year ? `<section class="card"><h3>Últimos 6 meses</h3>
+    ${last6.slice().reverse().map((h) => `<button class="report-row" data-go="reports" data-report-go="interest" data-month-go="${h.key}">
+      <span class="info"><strong>${esc(core.monthLabel(h.key))}${h.key === key ? ' <em class="tag">este</em>' : ''}</strong>
+        <span class="bar"><span style="width:${Math.round((h.total / max) * 100)}%;background:var(--expense)"></span></span></span>
+      <span class="right"><strong class="${h.total ? 'expense' : ''}">${money(h.total)}</strong>
+        ${h.avoidable ? `<small>${money(h.avoidable)} por atraso</small>` : ''}</span></button>`).join('')}
+    <p class="muted small" style="margin:8px 0 0">Nos últimos 12 meses: <b>${money(year)}</b> em juros e multas.</p></section>` : '';
+
+  const missing = r.missingBorrowed.length ? `<section class="card"><p class="small" style="margin:0 0 8px">⚔️ ${r.missingBorrowed.length === 1
+    ? `A dívida <b>${esc(r.missingBorrowed[0].name)}</b> não tem`
+    : `${r.missingBorrowed.length} dívidas (${r.missingBorrowed.map((d) => esc(d.name)).join(', ')}) não têm`} a taxa de juros ao mês nem o valor que você pegou emprestado.
+    Sem um dos dois, não dá para saber quanto das parcelas é juros. Informe em Arena → dívida → Editar.</p>
+    <button class="chip" data-go="bosses">Abrir a Arena</button></section>` : '';
+
+  return `<section class="card interest-head">
+      <small class="muted">Juros e multas pagos em ${esc(month)}</small>
+      <strong class="interest-total ${r.total ? 'expense' : 'income'}">${money(r.total)}</strong>
+      ${compare ? `<p class="small" style="margin:4px 0 0">${compare}</p>` : ''}
+      <div class="stats" style="padding:10px 0 0;box-shadow:none">
+        <div><small>Por atraso</small><strong class="${r.avoidable ? 'expense' : ''}">${money(r.avoidable)}</strong></div>
+        <div><small>Juros de parcelas</small><strong>${money(r.contracted)}</strong></div>
+        <div><small>Últimos 12 meses</small><strong>${money(year)}</strong></div>
+      </div>
+      ${r.avoidable ? `<p class="small interest-tip">💡 ${money(r.avoidable)} foram por atraso: pagando em dia, esse dinheiro fica com você.</p>` : ''}
+      ${r.upcoming ? `<p class="muted small" style="margin:8px 0 0">Ainda vencem em ${esc(month)} parcelas com ${money(r.upcoming)} de juros.</p>` : ''}
+    </section>
+    ${r.total ? groups : `<section class="card">${emptyState('🎉', `Nenhum juro ou multa pago em ${esc(month)}.`)}</section>`}
+    ${missing}
+    ${history}
+    <details class="card interest-help"><summary><strong>Como os juros entram aqui</strong></summary>
+      <ul class="small">
+        <li><b>Conta paga atrasada:</b> ao marcar como paga uma conta vencida, o app pergunta quanto você pagou de fato. A diferença é a multa e os juros.</li>
+        <li><b>Juros do cartão:</b> na fatura do cartão, toque em "Lançar juros e encargos" (rotativo, multa, IOF).</li>
+        <li><b>Qualquer despesa:</b> no lançamento, abra "Teve juros, multa ou encargos?" e diga quanto do valor foi juros.</li>
+        <li><b>Dívidas e parcelamentos:</b> parcelamento de fatura e fatura paga com outro cartão já separam os juros. Em empréstimos e financiamentos, informe a taxa de juros ao mês (ou quanto pegou emprestado, que é mais exato). Pela taxa, cada parcela paga os juros do que ainda faltava: as primeiras têm mais juros.</li>
+      </ul>
+      <p class="muted small">Só conta o que já foi pago, pela data do lançamento.</p></details>`;
+}
+
+// Início: fechamento do mês anterior (nos 10 primeiros dias) ou os juros
+// do mês escolhido. Não aparece quando não há juros nem multas.
+function interestTile(today) {
+  const current = core.monthKey(today);
+  let key = state.month;
+  let closing = false;
+  if (state.month === current && Number(today.slice(8)) <= 10) {
+    key = core.shiftMonth(current, -1);
+    closing = true;
+  }
+  let r = core.interestReport(state.transactions, state.debts, key);
+  if (closing && !r.total) {
+    key = state.month;
+    closing = false;
+    r = core.interestReport(state.transactions, state.debts, key);
+  }
+  if (!r.total) return '';
+  const name = core.monthLabel(key).split(' ')[0].toLowerCase();
+  return `<button class="card perf-mini interest-mini" data-go="reports" data-report-go="interest" data-month-go="${key}">
+    <span class="perf-mini-ico interest-ico" aria-hidden="true">💸</span>
+    <span><small class="muted">${closing ? `Fechamento de ${esc(name)}` : `Juros e multas em ${esc(name)}`}</small>
+      <strong>Você pagou <span class="expense">${core.formatMoney(r.total)}</span> em juros e multas</strong>
+      ${r.avoidable ? `<small class="muted">${core.formatMoney(r.avoidable)} por atraso: dava para evitar</small>` : ''}</span>
+    <span class="kpi-go" aria-hidden="true">›</span></button>`;
 }
 
 export function viewAccounts() {
@@ -623,6 +732,7 @@ export function viewAccounts() {
 // Um resumo do mês escolhido em frases: economia, balanço e categorias.
 export function viewPerformance() {
   const p = core.monthPerformance(state.transactions, state.categories, state.month);
+  const ir = core.interestReport(state.transactions, state.debts, state.month);
   const month = core.monthLabel(state.month).split(' ')[0].toLowerCase();
   const money = (v) => `<b>${core.formatMoney(v)}</b>`;
   const link = (attrs, label) => `<button type="button" class="perf-link" ${attrs}>${label} →</button>`;
@@ -673,6 +783,12 @@ export function viewPerformance() {
       <p>${p.income ? `Você gastou <b>${p.fixedPct}%</b> das suas receitas em despesas fixas pagas (${money(p.fixed)}).` : `Despesas fixas pagas: ${money(p.fixed)}.`}</p>
       ${link('data-go="reports" data-report-go="monthly"', 'Ver gráfico de balanço mensal')}</div>
       ${art(p.balance >= 0 ? '📈' : '📉', p.balance >= 0 ? 'var(--income)' : 'var(--expense)')}</div>`)}
+    ${step('Juros e multas', `<div class="card perf-card"><div class="perf-txt">
+      <p class="perf-big">${ir.total ? `Em ${month}, você pagou <b class="expense">${core.formatMoney(ir.total)}</b> em juros e multas.` : `Em ${month}, você não pagou juros nem multas.`}</p>
+      ${ir.avoidable ? `<p>${money(ir.avoidable)} foram por atraso: pagando em dia, esse dinheiro fica com você.</p>` : ''}
+      ${ir.contracted ? `<p>${money(ir.contracted)} foram juros de parcelas (empréstimos, parcelamentos).</p>` : ''}
+      ${link('data-go="reports" data-report-go="interest"', 'Ver juros e multas')}</div>
+      ${art(ir.total ? '💸' : '🛡️', ir.total ? 'var(--expense)' : 'var(--income)')}</div>`)}
     ${p.top ? step('Categorias', catBody) : ''}
     </div>`;
 }
@@ -857,7 +973,7 @@ export function viewSettings() {
     <section class="card">
       ${item('categories', '🏷️', 'Categorias', 'Criar, editar ou remover categorias')}
       ${item('plan-edit', '🎯', 'Planejamento do mês', 'Renda, meta de economia e limites por categoria')}
-      ${item('reports', '📊', 'Relatórios', 'Por categoria, por dia, mensal e por tag')}
+      ${item('reports', '📊', 'Relatórios', 'Por categoria, por dia, mensal, por tag e juros pagos')}
       ${item('performance', '🏅', 'Meu desempenho', 'Economia, balanço e categorias de cada mês')}
       ${item('goals', '🏆', 'Objetivos', 'Metas de economia com valor e prazo')}
       ${item('bosses', '⚔️', 'Chefões (dívidas)', 'Derrote empréstimos, consignados e faturas atrasadas')}

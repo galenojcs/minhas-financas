@@ -18,6 +18,11 @@ Os dados ficam guardados só no aparelho (IndexedDB).
   com valor próprio que abate da fatura), reembolso/estorno no cartão (abate da fatura e do gasto da categoria)
   pagar uma fatura com o limite de outro cartão (à vista ou parcelado, com juros à parte)
   e "melhor cartão para comprar hoje"
+- Juros e multas: ao marcar como paga uma conta vencida, o app pergunta quanto saiu de fato e guarda a diferença
+  como juros/multa; encargos do cartão (rotativo, multa, IOF) lançados na fatura; juros das parcelas de dívidas
+  (parcelamento de fatura, fatura paga com outro cartão e empréstimos com o valor emprestado informado).
+  Relatório "Juros" do mês (por atraso x juros de parcelas, comparação e últimos 12 meses), passo no
+  "Meu desempenho" e quadro de fechamento do mês no Início
 - Navegação entre meses
 - Planejamento mensal em 3 passos: renda + % de economia → orçamento; limite por categoria
   (com sugestão do que foi gasto no mês passado); cartão pela data da compra ou da fatura.

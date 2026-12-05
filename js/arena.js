@@ -1,13 +1,13 @@
 // Arena: o herói e os chefões (dívidas).
-import * as db from './db.js?v=85';
-import * as core from './core.js?v=85';
-import * as art from './bosses-art.js?v=85';
-import * as hero from './hero.js?v=85';
-import * as heroArt from './hero-art.js?v=85';
-import { openTransactionForm, togglePaid } from './forms.js?v=85';
-import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=85';
-import { txRow } from './rows.js?v=85';
-import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=85';
+import * as db from './db.js?v=86';
+import * as core from './core.js?v=86';
+import * as art from './bosses-art.js?v=86';
+import * as hero from './hero.js?v=86';
+import * as heroArt from './hero-art.js?v=86';
+import { needsLateCheck, openLateFeeSheet, openTransactionForm, togglePaid } from './forms.js?v=86';
+import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=86';
+import { txRow } from './rows.js?v=86';
+import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=86';
 
 // ---- Herói --------------------------------------------------------------
 
@@ -310,6 +310,9 @@ function debtFormHtml({ debt, existing, kindOpts, invOpts, linked }) {
         <div class="field"><label for="b-rate">Juros ao mês (%) <span class="muted small">opcional</span></label>
           <input id="b-rate" inputmode="decimal" placeholder="Ex.: 1,8" value="${debt.monthlyRate ? String(debt.monthlyRate).replace('.', ',') : ''}"></div>
       </div>
+      <div class="field" id="b-borrowed-field" ${debt.financed ? 'hidden' : ''}><label for="b-borrowed">Quanto você pegou emprestado (R$) <span class="muted small">opcional</span></label>
+        <input id="b-borrowed" inputmode="decimal" placeholder="Ex.: 10.000,00" value="${debt.borrowed ? centsToInput(debt.borrowed) : ''}">
+        <p class="muted small" id="b-borrowed-hint">O valor que caiu na sua conta. Com ele, o app separa quanto de cada parcela é juros (relatório "Juros e multas"). Sem ele, o cálculo usa os juros ao mês.</p></div>
       <div class="field"><label class="switch"><input type="checkbox" id="b-payroll" ${debt.payroll ? 'checked' : ''}>
         <span>Desconto em folha (a parcela é paga sozinha no vencimento)</span></label></div>
       <div class="plan-result" id="b-preview"></div>
@@ -420,6 +423,7 @@ export function openDebtForm(existing, preset = {}) {
     accountId: $('#b-account').value,
     monthlyRate: parseFloat(String($('#b-rate').value).replace(',', '.')) || '',
     payroll: $('#b-payroll').checked,
+    borrowed: debt.financed || !$('#b-borrowed').value.trim() ? 0 : core.parseAmount($('#b-borrowed').value),
     invoiceRef: $('#b-kind').value === 'fatura' ? $('#b-invoice')?.value || '' : '',
   });
   const chosenInvoice = (ref) => {
@@ -442,7 +446,8 @@ export function openDebtForm(existing, preset = {}) {
     const interest = inv ? max - inv.remaining : 0;
     box.innerHTML = `<small>${tier.emoji} ${tier.label} · vida</small><strong>${core.formatMoney(left * v.installmentValue)}</strong>
       <small>de ${core.formatMoney(max)} · faltam ${left} parcela(s)${end ? ` · derrota prevista em ${esc(core.monthLabel(core.monthKey(end)).toLowerCase())}` : ''}</small>
-      ${inv ? `<small>${interest > 0 ? `Juros do parcelamento: ${core.formatMoney(interest)} (só isso conta como gasto novo)` : 'As parcelas somam menos que a fatura: confira o valor e o número de parcelas.'}</small>` : ''}`;
+      ${inv ? `<small>${interest > 0 ? `Juros do parcelamento: ${core.formatMoney(interest)} (só isso conta como gasto novo)` : 'As parcelas somam menos que a fatura: confira o valor e o número de parcelas.'}</small>` : ''}
+      ${!inv && v.borrowed > 0 ? `<small>${max > v.borrowed ? `Juros no total: ${core.formatMoney(max - v.borrowed)} (${Math.round(((max - v.borrowed) / v.borrowed) * 100)}% a mais do que pegou)` : 'As parcelas somam o mesmo ou menos do que pegou: sem juros.'}</small>` : ''}`;
   };
   preview();
   showModel();
@@ -450,6 +455,8 @@ export function openDebtForm(existing, preset = {}) {
   form.addEventListener('change', (e) => {
     if (e.target.id === 'b-kind' && !existing && e.target.value === 'consignado') $('#b-payroll').checked = true;
     if (e.target.id === 'b-kind') $('#b-invoice-field').hidden = e.target.value !== 'fatura';
+    // Fatura escolhida no parcelamento: os juros saem dela, não do valor emprestado.
+    $('#b-borrowed-field').hidden = !!debt.financed || !!chosenInvoice(read().invoiceRef);
     preview(); showModel();
   });
 
@@ -524,6 +531,7 @@ export function openBossSheet(id) {
 
   $('#boss-sheet').addEventListener('click', async (e) => {
     if (e.target.closest('#boss-attack') && next) {
+      if (needsLateCheck(next)) return openLateFeeSheet(next, { reopen: true });
       next.paid = true;
       await db.put('transactions', next);
       return afterHit(debt, s, next.amount, { reopen: true });

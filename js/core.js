@@ -154,6 +154,11 @@ export function validateTransaction(t) {
   if (!t.accountId && !onCard && !financed) errors.push('Escolha a conta.');
   if (t.type === 'invoice' && t.viaCardId && t.viaCardId === t.cardId) errors.push('Escolha outro cartão para pagar esta fatura.');
   if (t.refund && !onCard) errors.push('Reembolso só pode ser lançado num cartão.');
+  if (t.fee !== undefined) {
+    if (t.type !== 'expense' || t.refund) errors.push('Juros e multa só valem para despesas.');
+    else if (!Number.isInteger(t.fee) || t.fee <= 0) errors.push('Informe quanto foi de juros ou multa.');
+    else if (Number.isInteger(t.amount) && t.fee > t.amount) errors.push('Os juros e a multa não podem ser maiores que o valor pago.');
+  }
   if (t.type === 'invoice') {
     if (!t.cardId || !t.invoiceKey) errors.push('Fatura inválida.');
     return errors;
@@ -1090,6 +1095,125 @@ export function cardBosses(cards, transactions, today = todayISO()) {
   return { active, defeated };
 }
 
+// ---- Juros e multas -----------------------------------------------------
+// Quanto o dinheiro custou num mês. Duas origens:
+//   por atraso (dava para evitar): `fee` de uma despesa, a parte do valor que
+//     foi juros, multa ou encargo. Conta paga atrasada guarda o total pago em
+//     `amount` e a diferença em `fee`. Encargos do cartão (juros do rotativo,
+//     multa, IOF) são uma compra no cartão com fee = amount.
+//   contratados: os juros embutidos nas parcelas. Parcela com `principal`
+//     (fatura parcelada ou paga com outro cartão): juros = parcela − principal.
+//     Parcela de dívida com `borrowed` (quanto pegou emprestado): juros na
+//     proporção (total das parcelas − emprestado) / total das parcelas.
+//     Sem ele, com a taxa ao mês (`monthlyRate`): juros da tabela Price.
+// Só conta o que já foi pago; parcelas pendentes do mês aparecem à parte.
+
+export const INTEREST_GROUPS = {
+  late: { label: 'Contas pagas com atraso', icon: '⏰', avoidable: true },
+  card: { label: 'Encargos do cartão (juros, multa, IOF)', icon: '💳', avoidable: true },
+  cardPay: { label: 'Juros de fatura paga com outro cartão', icon: '🔁', avoidable: false },
+  debt: { label: 'Juros das parcelas de dívidas', icon: '⚔️', avoidable: false },
+};
+
+// Marca uma conta como paga com o total que saiu de fato da conta. O que
+// passar do valor da conta vira `fee` (juros/multa). Devolve { record } ou { error }.
+export function withLateFee(t, paidTotal) {
+  const base = t.amount - (t.fee || 0);
+  if (!Number.isInteger(paidTotal) || paidTotal <= 0) return { error: 'Informe quanto você pagou.' };
+  if (paidTotal < base) return { error: `O valor pago não pode ser menor que o da conta (${formatMoney(base, true)}). Pagou só uma parte? Edite o valor do lançamento.` };
+  const record = { ...t, amount: paidTotal, paid: true };
+  if (paidTotal > base) record.fee = paidTotal - base;
+  else delete record.fee;
+  return { record };
+}
+
+// Voltar a conta para pendente tira os juros: ela volta a valer o original.
+export function withoutLateFee(t) {
+  if (!t.fee) return t;
+  const { fee, ...rest } = t;
+  return { ...rest, amount: t.amount - fee };
+}
+
+// Juros de um lançamento: { late, contracted, group } (zeros se não tiver).
+export function interestParts(t, debtMap = new Map()) {
+  const none = { late: 0, contracted: 0, group: null };
+  if (t.type !== 'expense' || t.refund) return none;
+  const late = t.fee > 0 ? Math.min(t.fee, t.amount) : 0;
+  const base = t.amount - late;
+  let contracted = 0;
+  if (t.principal > 0) contracted = Math.max(0, base - t.principal);
+  else if (t.debtId && !t.debtExtra) {
+    const debt = debtMap.get(t.debtId);
+    const total = debt ? debt.installments * debt.installmentValue : 0;
+    if (debt?.borrowed > 0) {
+      if (total > debt.borrowed) contracted = Math.round(base * ((total - debt.borrowed) / total));
+    } else if (Number(debt?.monthlyRate) > 0 && t.seriesIndex >= 1) {
+      // Tabela Price: a parcela k paga juros sobre o que ainda devia antes
+      // dela, que é a parcela × (1 − (1+i)^−(n−k+1)). Mais juros no começo.
+      const i = Number(debt.monthlyRate) / 100;
+      const left = Math.max(1, debt.installments - t.seriesIndex + 1);
+      contracted = Math.round(base * (1 - (1 + i) ** -left));
+    }
+  }
+  if (!late && !contracted) return none;
+  const group = late ? (t.cardId ? 'card' : 'late') : t.cardPayId ? 'cardPay' : 'debt';
+  return { late, contracted, group };
+}
+
+// Relatório de um mês: total pago em juros e multas, separado por origem.
+//   total · avoidable (por atraso) · contracted (embutidos nas parcelas)
+//   groups: { late|card|cardPay|debt: { total, items: [{ tx, value }] } }
+//   upcoming: juros das parcelas ainda pendentes neste mês
+//   missingBorrowed: dívidas com parcela no mês sem o valor emprestado nem a
+//     taxa de juros (não dá para separar os juros delas)
+export function interestReport(transactions, debts, key) {
+  const debtMap = new Map((debts || []).map((d) => [d.id, d]));
+  const groups = Object.fromEntries(Object.keys(INTEREST_GROUPS).map((g) => [g, { total: 0, items: [] }]));
+  let avoidable = 0;
+  let contracted = 0;
+  let upcoming = 0;
+  const missing = new Map();
+  for (const t of transactions) {
+    if (t.type !== 'expense' || monthKey(t.date) !== key) continue;
+    const parts = interestParts(t, debtMap);
+    if (t.debtId && !t.debtExtra && !t.principal && !parts.contracted) {
+      const debt = debtMap.get(t.debtId);
+      if (debt && !(debt.borrowed > 0) && !(Number(debt.monthlyRate) > 0)) missing.set(debt.id, debt);
+    }
+    if (!parts.group) continue;
+    if (!t.paid) { upcoming += parts.contracted; continue; }
+    avoidable += parts.late;
+    contracted += parts.contracted;
+    // A multa vai para o grupo do atraso; os juros da parcela, para o da dívida.
+    if (parts.late) {
+      const g = groups[t.cardId ? 'card' : 'late'];
+      g.total += parts.late;
+      g.items.push({ tx: t, value: parts.late });
+    }
+    if (parts.contracted) {
+      const g = groups[t.cardPayId ? 'cardPay' : 'debt'];
+      g.total += parts.contracted;
+      g.items.push({ tx: t, value: parts.contracted });
+    }
+  }
+  for (const g of Object.values(groups)) g.items.sort((a, b) => b.tx.date.localeCompare(a.tx.date) || b.value - a.value);
+  return {
+    key, total: avoidable + contracted, avoidable, contracted, groups, upcoming,
+    missingBorrowed: [...missing.values()],
+  };
+}
+
+// Total de juros e multas dos últimos `count` meses até `endKey`.
+export function interestHistory(transactions, debts, endKey, count = 6) {
+  const out = [];
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const key = shiftMonth(endKey, -i);
+    const r = interestReport(transactions, debts, key);
+    out.push({ key, label: monthShort(key), total: r.total, avoidable: r.avoidable, contracted: r.contracted });
+  }
+  return out;
+}
+
 // ---- Montar registros (os formulários só salvam o que sai daqui) ---------
 // Antes ficavam dentro das telas, sem teste; foi ali que nasceram erros.
 
@@ -1208,6 +1332,7 @@ export function debtFormError(v, { isNew = true } = {}) {
   if (isNew && v.paidBefore >= v.installments) return 'Já pagou todas? Então esse chefão já foi derrotado! 🏆';
   if (isNew && !/^\d{4}-\d{2}-\d{2}$/.test(v.firstDue || '')) return 'Informe o vencimento da próxima parcela.';
   if (!v.accountId) return 'Escolha a conta.';
+  if (v.borrowed !== undefined && (!Number.isFinite(v.borrowed) || v.borrowed < 0)) return 'Valor emprestado inválido.';
   return null;
 }
 

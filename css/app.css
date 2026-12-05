@@ -476,6 +476,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 /* ---- Fase 5 ---- */
 .segmented.four { grid-template-columns: repeat(4, 1fr); }
 .segmented.four button { padding: 9px 2px; font-size: .84rem; }
+.segmented.five { grid-template-columns: repeat(5, 1fr); }
+.segmented.five button { padding: 9px 1px; font-size: .8rem; }
 .tx-tags { color: var(--primary); overflow-wrap: anywhere; }
 .tag-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .tag-menu { margin-top: 8px; }
@@ -1344,3 +1346,20 @@ svg.i { width: 18px; height: 18px; display: block; }
 .rc-chip .rc-name small { display: block; font-weight: 400; color: var(--muted); white-space: normal; }
 .rc-chip .chip { flex: none; text-decoration: none; color: inherit; padding: 6px 10px; }
 .rc-mark { font-size: .85em; }
+
+/* ---- Juros e multas ---- */
+.interest-head .interest-total { display: block; font-size: 2rem; margin-top: 2px; }
+.interest-tip { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--expense) 10%, transparent); }
+.interest-row { width: 100%; text-align: left; background: none; border-left: 0; border-right: 0; border-top: 0; color: var(--text); cursor: pointer; }
+.interest-row .info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.interest-row .info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report-row[data-month-go] { width: 100%; text-align: left; background: none; border-left: 0; border-right: 0; border-top: 0; color: var(--text); cursor: pointer; }
+.report-row[data-month-go] .info { flex: 1; }
+.interest-help summary { cursor: pointer; min-height: 32px; }
+.interest-help ul { padding-left: 18px; margin: 10px 0; display: grid; gap: 6px; }
+.interest-mini .perf-mini-ico.interest-ico { background: color-mix(in srgb, var(--expense) 18%, transparent); }
+.interest-mini > span:nth-child(2) small { display: block; }
+.fee-field summary { cursor: pointer; font-size: .9rem; color: var(--primary); min-height: 32px; padding: 6px 0; }
+.fee-field .switch { margin: 6px 0 10px; }
+#f-fee-part > label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+.warn-note { padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--warn, #c9a227) 16%, transparent); }

@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=85';
-import * as core from './core.js?v=85';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=85';
-import { exportBackup, importBackup, openHomeSettings, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=85';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=85';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=85';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=85';
-import { load } from './data.js?v=85';
-import { $, closeSheet, emptyState, initHideValues, render, setTheme, state, toast, toggleHideValues } from './ui.js?v=85';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=85';
+import * as db from './db.js?v=86';
+import * as core from './core.js?v=86';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=86';
+import { exportBackup, importBackup, openHomeSettings, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=86';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=86';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=86';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=86';
+import { load } from './data.js?v=86';
+import { $, closeSheet, emptyState, initHideValues, render, setTheme, state, toast, toggleHideValues } from './ui.js?v=86';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=86';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -114,6 +114,7 @@ const VIEW_CLICKS = [
   ['[data-card]', (el) => openCardSheet(el.dataset.card, el.dataset.invoice)],
   ['[data-go]', (el) => {
     if (el.dataset.filterGo) state.filter = el.dataset.filterGo;
+    if (el.dataset.monthGo) state.month = el.dataset.monthGo;
     if (el.dataset.reportGo) { state.reportTab = el.dataset.reportGo; state.reportType = el.dataset.reportTypeGo || 'expense'; }
     if (el.dataset.go === 'list') state.listMode = el.dataset.modeGo || 'list';
     goTo(el.dataset.go);

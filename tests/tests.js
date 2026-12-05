@@ -864,6 +864,90 @@ test('comprovante de lançamento que mudou de mês precisa mudar de pasta', () =
   eq(core.receiptLink({ fileId: 'b' }), 'https://drive.google.com/file/d/b/view');
 });
 
+// ---- Juros e multas ------------------------------------------------------
+
+test('withLateFee guarda o total pago e a diferença como juros/multa', () => {
+  const t = tx({ amount: 20000, paid: false, date: '2026-11-10' });
+  const { record } = core.withLateFee(t, 20600);
+  eq([record.amount, record.fee, record.paid], [20600, 600, true]);
+  eq(t.amount, 20000, 'não altera o original');
+  const again = core.withLateFee(record, 20800).record;
+  eq([again.amount, again.fee], [20800, 800], 'refazer conta a partir do valor original');
+  const plain = core.withLateFee(record, 20000).record;
+  eq([plain.amount, 'fee' in plain], [20000, false], 'sem juros tira o fee');
+  ok(core.withLateFee(t, 19000).error, 'pagar menos que a conta é erro');
+  ok(core.withLateFee(t, NaN).error, 'valor inválido é erro');
+});
+
+test('withoutLateFee volta a conta ao valor original', () => {
+  const back = core.withoutLateFee(tx({ amount: 20600, fee: 600 }));
+  eq([back.amount, 'fee' in back], [20000, false]);
+  const same = tx({ amount: 500 });
+  eq(core.withoutLateFee(same), same, 'sem juros, nada muda');
+});
+
+test('validateTransaction confere juros/multa', () => {
+  eq(core.validateTransaction(tx({ amount: 1000, fee: 200 })), []);
+  ok(core.validateTransaction(tx({ amount: 1000, fee: 2000 })).length, 'fee maior que o valor');
+  ok(core.validateTransaction(tx({ amount: 1000, fee: 0 })).length, 'fee zero');
+  ok(core.validateTransaction(tx({ type: 'income', amount: 1000, fee: 100 })).length, 'receita não tem fee');
+  ok(core.validateTransaction(tx({ cardId: 'k', accountId: null, refund: true, amount: 1000, fee: 100 })).length, 'reembolso não tem fee');
+});
+
+test('interestParts separa atraso, juros de parcelamento e de empréstimo', () => {
+  const debts = new Map([['d1', { id: 'd1', installments: 10, installmentValue: 12000, borrowed: 100000 }]]);
+  eq(core.interestParts(tx({ amount: 20600, fee: 600 })), { late: 600, contracted: 0, group: 'late' }, 'conta atrasada');
+  eq(core.interestParts(tx({ cardId: 'k', accountId: null, amount: 3500, fee: 3500 })), { late: 3500, contracted: 0, group: 'card' }, 'encargos do cartão');
+  eq(core.interestParts(tx({ amount: 37334, principal: 33334, cardPayId: 'p' })), { late: 0, contracted: 4000, group: 'cardPay' }, 'fatura paga com outro cartão');
+  eq(core.interestParts(tx({ amount: 12000, debtId: 'd1' }), debts), { late: 0, contracted: 2000, group: 'debt' }, 'empréstimo: 1/6 da parcela é juros');
+  eq(core.interestParts(tx({ amount: 12500, fee: 500, debtId: 'd1' }), debts), { late: 500, contracted: 2000, group: 'late' }, 'parcela atrasada: multa + juros');
+  eq(core.interestParts(tx({ amount: 12000, debtId: 'd2' }), debts).contracted, 0, 'sem o valor emprestado não dá para saber');
+  eq(core.interestParts(tx({ amount: 12000, debtId: 'd1', debtExtra: true }), debts).contracted, 0, 'amortização não é juros');
+  // Só a taxa (2% ao mês, 12x de R$ 1.000): tabela Price, mais juros no começo.
+  const rated = new Map([['d3', { id: 'd3', installments: 12, installmentValue: 100000, monthlyRate: 2 }]]);
+  eq(core.interestParts(tx({ amount: 100000, debtId: 'd3', seriesIndex: 1 }), rated).contracted, 21151, 'parcela 1 pela taxa');
+  eq(core.interestParts(tx({ amount: 100000, debtId: 'd3', seriesIndex: 12 }), rated).contracted, 1961, 'última parcela pela taxa');
+  eq(core.interestParts(tx({ amount: 100500, debtId: 'd3', seriesIndex: 1, fee: 500 }), rated).contracted, 21151, 'a multa não entra na conta da taxa');
+  eq(core.interestParts(tx({ amount: 1000 })).group, null, 'despesa comum');
+});
+
+test('interestReport soma só o que foi pago no mês e separa por origem', () => {
+  const debts = [
+    { id: 'd1', name: 'Empréstimo', installments: 10, installmentValue: 12000, borrowed: 100000 },
+    { id: 'd2', name: 'Consignado', installments: 24, installmentValue: 50000 },
+    { id: 'd4', name: 'Financiamento', installments: 2, installmentValue: 10000, monthlyRate: 1 },
+  ];
+  const txs = [
+    tx({ id: 'luz', date: '2026-11-10', amount: 20600, fee: 600 }),
+    tx({ id: 'enc', date: '2026-11-03', cardId: 'k', accountId: null, amount: 3500, fee: 3500 }),
+    tx({ id: 'p1', date: '2026-11-15', amount: 12500, fee: 500, debtId: 'd1' }),
+    tx({ id: 'p2', date: '2026-11-28', amount: 12000, debtId: 'd1', paid: false }),
+    tx({ id: 'c1', date: '2026-11-05', amount: 50000, debtId: 'd2' }),
+    tx({ id: 'cp', date: '2026-11-20', cardId: 'k2', accountId: null, amount: 37334, principal: 33334, cardPayId: 'p' }),
+    tx({ id: 'f1', date: '2026-11-08', amount: 10000, debtId: 'd4', seriesIndex: 2, paid: false }),
+    tx({ id: 'out', date: '2026-10-10', amount: 10500, fee: 500 }),
+    tx({ id: 'normal', date: '2026-11-10', amount: 9999 }),
+  ];
+  const r = core.interestReport(txs, debts, '2026-11');
+  eq([r.avoidable, r.contracted, r.total], [600 + 3500 + 500, 2000 + 4000, 10600]);
+  eq(r.groups.late.items.map((i) => i.tx.id), ['p1', 'luz'], 'atrasos (mais recente primeiro)');
+  eq(r.groups.card.total, 3500);
+  eq(r.groups.cardPay.total, 4000);
+  eq(r.groups.debt.items.map((i) => [i.tx.id, i.value]), [['p1', 2000]]);
+  eq(r.upcoming, 2000 + 99, 'parcelas pendentes do mês (a do financiamento pela taxa)');
+  eq(r.missingBorrowed.map((d) => d.id), ['d2'], 'só a dívida sem valor emprestado nem taxa');
+  const hist = core.interestHistory(txs, debts, '2026-11', 2);
+  eq(hist.map((h) => [h.key, h.total]), [['2026-10', 500], ['2026-11', 10600]]);
+});
+
+test('debtFormError recusa valor emprestado inválido', () => {
+  const v = { name: 'X', installmentValue: 1000, installments: 2, paidBefore: 0, firstDue: '2026-12-01', accountId: 'a' };
+  eq(core.debtFormError({ ...v, borrowed: 0 }), null);
+  eq(core.debtFormError({ ...v, borrowed: 150000 }), null);
+  ok(core.debtFormError({ ...v, borrowed: NaN }), 'NaN');
+  ok(core.debtFormError({ ...v, borrowed: -1 }), 'negativo');
+});
+
 // ---- Banco de dados (num banco de teste à parte) ------------------------
 
 const backupFixture = async () => {
