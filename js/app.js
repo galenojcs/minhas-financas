@@ -1,15 +1,15 @@
 // Ponto de entrada: carrega os dados, liga os eventos e começa.
 // (Importar este arquivo inicia o app: nenhum outro módulo deve importá-lo.)
-import * as db from './db.js?v=86';
-import * as core from './core.js?v=86';
-import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=86';
-import { exportBackup, importBackup, openHomeSettings, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=86';
-import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=86';
-import { openGoalForm, openGoalSheet } from './goals-ui.js?v=86';
-import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=86';
-import { load } from './data.js?v=86';
-import { $, closeSheet, emptyState, initHideValues, render, setTheme, state, toast, toggleHideValues } from './ui.js?v=86';
-import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=86';
+import * as db from './db.js?v=88';
+import * as core from './core.js?v=88';
+import { openBossSheet, openDebtForm, openHeroSheet, saveProfile } from './arena.js?v=88';
+import { exportBackup, importBackup, openHomeSettings, importStatementFile, openExportCSV, openReminders, setupBackgroundReminders } from './files.js?v=88';
+import { copyPreviousPlan, openAccountForm, openCardForm, openCardSheet, openCategoryForm, deleteCategory, openInvestmentSheet, openPlanWizard, openTransactionForm, togglePaid } from './forms.js?v=88';
+import { openGoalForm, openGoalSheet } from './goals-ui.js?v=88';
+import { openSyncSheet, protectStorage, runSync, setupSync, SNOOZE_KEY } from './sync-ui.js?v=88';
+import { load } from './data.js?v=88';
+import { $, closeSheet, emptyState, initHideValues, render, setTheme, state, toast, toggleHideValues } from './ui.js?v=88';
+import { listResultsHtml, openListFilters, showMoreResults } from './views.js?v=88';
 
 const SEARCH_PAUSE_MS = 200;
 
@@ -56,6 +56,7 @@ const ACTIONS = {
   'list-more': () => { showMoreResults(); $('#list-results').innerHTML = listResultsHtml(); },
   reports: () => goTo('reports'),
   performance: () => goTo('performance'),
+  drain: () => goTo('drain'),
   goals: () => goTo('goals'),
   bosses: () => goTo('bosses'),
   'plan-new': () => openPlanWizard(state.month),

@@ -1214,6 +1214,30 @@ export function interestHistory(transactions, debts, endKey, count = 6) {
   return out;
 }
 
+// "O Ralo": juros, multas e encargos dos últimos meses, com uma frase para
+// fazer pensar. A frase muda com o mês, mas é sempre a mesma para o mesmo mês.
+export const DRAIN_PHRASES = [
+  'Esse dinheiro saiu da sua conta e não comprou absolutamente nada.',
+  'Não virou comida, nem passeio, nem reserva. Virou lucro do banco.',
+  'Cada real que caiu aqui trabalhou para outra pessoa.',
+  'É o preço de pagar depois. E quem cobra nunca esquece.',
+  'Dinheiro que você ganhou, mas nunca chegou a usar.',
+];
+export const DRAIN_EMPTY = 'Nada escorreu pelo ralo. Cada centavo ficou com você.';
+
+export function drainPhrase(key, total = 1) {
+  if (!total) return DRAIN_EMPTY;
+  const [y, m] = String(key).split('-').map(Number);
+  return DRAIN_PHRASES[((y || 0) * 12 + (m || 0)) % DRAIN_PHRASES.length];
+}
+
+// Quantos dias de renda um valor representa (renda do mês ÷ 30), com uma
+// casa decimal. null quando não há renda para comparar.
+export function incomeDays(amount, monthlyIncome) {
+  if (!(monthlyIncome > 0) || !(amount > 0)) return null;
+  return Math.round((amount / (monthlyIncome / 30)) * 10) / 10;
+}
+
 // ---- Montar registros (os formulários só salvam o que sai daqui) ---------
 // Antes ficavam dentro das telas, sem teste; foi ali que nasceram erros.
 

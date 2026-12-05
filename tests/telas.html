@@ -106,6 +106,8 @@
       await step(`relatório ${tab}`, () => click(`[data-report-tab="${tab}"]`), viewFilled);
     }
     await step('juros e multas mostram o total do mês', () => {}, () => (/Juros e multas pagos/.test(doc().getElementById('view').textContent) ? '' : 'relatório de juros não apareceu'));
+    await step('O Ralo', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="drain"]'); },
+      () => (/escorreram pelo ralo/.test(doc().getElementById('view').textContent) ? '' : 'O Ralo não mostrou o total'));
     await step('meu desempenho', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="performance"]'); }, viewFilled);
     await step('cartões', () => click('.tabbar [data-view="cards"]'), viewFilled);
     await step('categorias', async () => { click('.tabbar [data-view="settings"]'); await wait(100); click('[data-action="categories"]'); }, viewFilled);

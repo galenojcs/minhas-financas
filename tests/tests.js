@@ -940,6 +940,16 @@ test('interestReport soma só o que foi pago no mês e separa por origem', () =>
   eq(hist.map((h) => [h.key, h.total]), [['2026-10', 500], ['2026-11', 10600]]);
 });
 
+test('O Ralo: frase fixa por mês e dias de renda', () => {
+  eq(core.drainPhrase('2026-11', 100), core.drainPhrase('2026-11', 5), 'mesmo mês, mesma frase');
+  ok(core.drainPhrase('2026-11', 1) !== core.drainPhrase('2026-12', 1), 'muda de um mês para o outro');
+  eq(core.drainPhrase('2026-11', 0), core.DRAIN_EMPTY, 'sem juros');
+  eq(core.incomeDays(10000, 300000), 1, 'R$ 100 de uma renda de R$ 3.000 = 1 dia');
+  eq(core.incomeDays(15000, 300000), 1.5);
+  eq(core.incomeDays(10000, 0), null, 'sem renda');
+  eq(core.incomeDays(0, 300000), null, 'sem juros');
+});
+
 test('debtFormError recusa valor emprestado inválido', () => {
   const v = { name: 'X', installmentValue: 1000, installments: 2, paidBefore: 0, firstDue: '2026-12-01', accountId: 'a' };
   eq(core.debtFormError({ ...v, borrowed: 0 }), null);

@@ -1,13 +1,13 @@
 // Telas principais: início, lançamentos, calendário, relatórios, contas,
 // orçamento e ajustes. render() redesenha a tela atual.
-import * as core from './core.js?v=86';
-import { donut, bars, line } from './charts.js?v=86';
-import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=86';
-import { syncReminderQueue } from './files.js?v=86';
-import { goalMini, viewGoals } from './goals-ui.js?v=86';
-import { syncBanner, syncSubtitle } from './sync-ui.js?v=86';
-import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=86';
-import { txRow } from './rows.js?v=86';
+import * as core from './core.js?v=88';
+import { donut, bars, line } from './charts.js?v=88';
+import { arenaHomeCard, checkBossAttacks, viewBosses } from './arena.js?v=88';
+import { syncReminderQueue } from './files.js?v=88';
+import { goalMini, viewGoals } from './goals-ui.js?v=88';
+import { syncBanner, syncSubtitle } from './sync-ui.js?v=88';
+import { $, accById, cardById, catById, centsToInput, closeSheet, currentTheme, emptyState, esc, formatDateTime, monthTx, openSheet, planFor, render, setRenderer, state } from './ui.js?v=88';
+import { txRow } from './rows.js?v=88';
 
 // Versão carregada (vem do endereço deste arquivo, ex.: views.js?v=N).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || '?';
@@ -41,7 +41,7 @@ function renderView() {
   $('#next-month').style.visibility = monthNav ? '' : 'hidden';
   document.querySelectorAll('.tabbar button').forEach((b) =>
     b.classList.toggle('active', b.dataset.view === state.view));
-  const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, cards: viewCards, reports: viewReports, goals: viewGoals, bosses: viewBosses, categories: viewCategories, performance: viewPerformance };
+  const views = { home: viewHome, list: viewList, accounts: viewAccounts, budget: viewBudget, settings: viewSettings, cards: viewCards, reports: viewReports, goals: viewGoals, bosses: viewBosses, categories: viewCategories, performance: viewPerformance, drain: viewDrain };
   // Durante o desenho os dados não mudam: as faturas são calculadas uma vez.
   core.withCache(() => {
     $('#view').dataset.view = state.view; // o CSS alarga o Início no computador
@@ -649,8 +649,8 @@ function interestReportHtml() {
       <p class="muted small">Só conta o que já foi pago, pela data do lançamento.</p></details>`;
 }
 
-// Início: fechamento do mês anterior (nos 10 primeiros dias) ou os juros
-// do mês escolhido. Não aparece quando não há juros nem multas.
+// Início → "O Ralo": nos 10 primeiros dias do mês, o fechamento do mês
+// anterior; depois, o mês escolhido. Aparece se algo escorreu nos últimos 12 meses.
 function interestTile(today) {
   const current = core.monthKey(today);
   let key = state.month;
@@ -665,14 +665,52 @@ function interestTile(today) {
     closing = false;
     r = core.interestReport(state.transactions, state.debts, key);
   }
-  if (!r.total) return '';
+  const year = core.interestHistory(state.transactions, state.debts, key, 12).reduce((s, h) => s + h.total, 0);
+  if (!year) return '';
   const name = core.monthLabel(key).split(' ')[0].toLowerCase();
-  return `<button class="card perf-mini interest-mini" data-go="reports" data-report-go="interest" data-month-go="${key}">
-    <span class="perf-mini-ico interest-ico" aria-hidden="true">💸</span>
-    <span><small class="muted">${closing ? `Fechamento de ${esc(name)}` : `Juros e multas em ${esc(name)}`}</small>
-      <strong>Você pagou <span class="expense">${core.formatMoney(r.total)}</span> em juros e multas</strong>
-      ${r.avoidable ? `<small class="muted">${core.formatMoney(r.avoidable)} por atraso: dava para evitar</small>` : ''}</span>
+  return `<button class="card perf-mini interest-mini" data-go="drain" data-month-go="${key}">
+    <span class="perf-mini-ico interest-ico" aria-hidden="true">🕳️</span>
+    <span><small class="muted">O Ralo${closing ? ` · fechamento de ${esc(name)}` : ''}</small>
+      <strong>${r.total ? `<span class="expense">${core.formatMoney(r.total)}</span> escorreram pelo ralo em ${esc(name)}` : `Em ${esc(name)}, nada escorreu pelo ralo`}</strong>
+      <small class="muted drain-quote">${esc(core.drainPhrase(key, r.total))}</small></span>
     <span class="kpi-go" aria-hidden="true">›</span></button>`;
+}
+
+// ---- O Ralo ---------------------------------------------------------------
+// Juros, multas e encargos mês a mês (12 meses até o mês escolhido). Tocar
+// num mês abre o relatório de juros daquele mês.
+export function viewDrain() {
+  const key = state.month;
+  const hist = core.interestHistory(state.transactions, state.debts, key, 12);
+  const total = hist.reduce((s, h) => s + h.total, 0);
+  const avoidable = hist.reduce((s, h) => s + h.avoidable, 0);
+  const worst = hist.reduce((a, h) => (h.total > (a?.total || 0) ? h : a), null);
+  const incomes = core.monthlySeries(state.transactions, key, 12).map((m) => m.income).filter((v) => v > 0);
+  const avgIncome = incomes.length ? Math.round(incomes.reduce((s, v) => s + v, 0) / incomes.length) : 0;
+  const days = core.incomeDays(total, avgIncome);
+  const max = Math.max(...hist.map((h) => h.total), 1);
+  const money = core.formatMoney;
+  const first = hist[0].key;
+  return `<section class="card drain-hero">
+      <div class="drain-hole" aria-hidden="true">🕳️</div>
+      <small class="muted">De ${esc(core.monthShort(first))}/${first.slice(2, 4)} a ${esc(core.monthShort(key))}/${key.slice(2, 4)} escorreram pelo ralo</small>
+      <strong class="drain-total ${total ? 'expense' : 'income'}">${money(total)}</strong>
+      <p class="drain-quote-big">“${esc(core.drainPhrase(key, total))}”</p>
+      ${days ? `<p class="small">Pela sua renda média, é como trabalhar <b class="expense">${days < 1 ? `${Math.max(1, Math.round(days * 24))} ${Math.round(days * 24) > 1 ? 'horas' : 'hora'}` : `${String(days).replace('.', ',')} ${days === 1 ? 'dia' : 'dias'}`}</b> só para pagar juros e multas.</p>` : ''}
+      ${total ? `<div class="stats" style="padding:10px 0 0;box-shadow:none">
+        <div><small>Por atraso</small><strong class="${avoidable ? 'expense' : ''}">${money(avoidable)}</strong></div>
+        <div><small>Juros de parcelas</small><strong>${money(total - avoidable)}</strong></div>
+        <div><small>Pior mês</small><strong>${worst ? `${esc(core.monthShort(worst.key))}/${worst.key.slice(2, 4)}` : '—'}</strong></div>
+      </div>` : ''}
+    </section>
+    <section class="card"><h3>Mês a mês</h3>
+      ${hist.slice().reverse().map((h) => `<button class="report-row drain-row" data-go="reports" data-report-go="interest" data-month-go="${h.key}">
+        <span class="info"><strong>${esc(core.monthLabel(h.key))}</strong>
+          <span class="bar"><span style="width:${Math.round((h.total / max) * 100)}%;background:var(--expense)"></span></span></span>
+        <span class="right"><strong class="${h.total ? 'expense' : 'muted'}">${money(h.total)}</strong>
+          ${h.avoidable ? `<small>${money(h.avoidable)} por atraso</small>` : ''}</span></button>`).join('')}
+      <p class="muted small" style="margin:8px 0 0">Toque num mês para ver de onde veio cada real. Juros, multas e encargos entram aqui quando você paga uma conta atrasada, lança os encargos do cartão ou paga parcelas com juros.</p>
+    </section>`;
 }
 
 export function viewAccounts() {
@@ -787,7 +825,7 @@ export function viewPerformance() {
       <p class="perf-big">${ir.total ? `Em ${month}, você pagou <b class="expense">${core.formatMoney(ir.total)}</b> em juros e multas.` : `Em ${month}, você não pagou juros nem multas.`}</p>
       ${ir.avoidable ? `<p>${money(ir.avoidable)} foram por atraso: pagando em dia, esse dinheiro fica com você.</p>` : ''}
       ${ir.contracted ? `<p>${money(ir.contracted)} foram juros de parcelas (empréstimos, parcelamentos).</p>` : ''}
-      ${link('data-go="reports" data-report-go="interest"', 'Ver juros e multas')}</div>
+      ${link('data-go="drain"', 'Abrir O Ralo')}</div>
       ${art(ir.total ? '💸' : '🛡️', ir.total ? 'var(--expense)' : 'var(--income)')}</div>`)}
     ${p.top ? step('Categorias', catBody) : ''}
     </div>`;
@@ -975,6 +1013,7 @@ export function viewSettings() {
       ${item('plan-edit', '🎯', 'Planejamento do mês', 'Renda, meta de economia e limites por categoria')}
       ${item('reports', '📊', 'Relatórios', 'Por categoria, por dia, mensal, por tag e juros pagos')}
       ${item('performance', '🏅', 'Meu desempenho', 'Economia, balanço e categorias de cada mês')}
+      ${item('drain', '🕳️', 'O Ralo', 'Juros, multas e encargos: o dinheiro que escorreu, mês a mês')}
       ${item('goals', '🏆', 'Objetivos', 'Metas de economia com valor e prazo')}
       ${item('bosses', '⚔️', 'Chefões (dívidas)', 'Derrote empréstimos, consignados e faturas atrasadas')}
       ${item('home-settings', '🧩', 'Quadros do Início', 'Escolha o que aparece na tela inicial')}

@@ -23,6 +23,8 @@ Os dados ficam guardados só no aparelho (IndexedDB).
   (parcelamento de fatura, fatura paga com outro cartão e empréstimos com o valor emprestado informado).
   Relatório "Juros" do mês (por atraso x juros de parcelas, comparação e últimos 12 meses), passo no
   "Meu desempenho" e quadro de fechamento do mês no Início
+- O Ralo: juros, multas e encargos mês a mês (12 meses), com quanto foi por atraso, o pior mês e quantas horas
+  ou dias da sua renda média foram só para pagar juros. Fica em Ajustes e no quadro do Início
 - Navegação entre meses
 - Planejamento mensal em 3 passos: renda + % de economia → orçamento; limite por categoria
   (com sugestão do que foi gasto no mês passado); cartão pela data da compra ou da fatura.

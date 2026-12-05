@@ -1,13 +1,13 @@
 // Arena: o herói e os chefões (dívidas).
-import * as db from './db.js?v=86';
-import * as core from './core.js?v=86';
-import * as art from './bosses-art.js?v=86';
-import * as hero from './hero.js?v=86';
-import * as heroArt from './hero-art.js?v=86';
-import { needsLateCheck, openLateFeeSheet, openTransactionForm, togglePaid } from './forms.js?v=86';
-import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=86';
-import { txRow } from './rows.js?v=86';
-import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=86';
+import * as db from './db.js?v=88';
+import * as core from './core.js?v=88';
+import * as art from './bosses-art.js?v=88';
+import * as hero from './hero.js?v=88';
+import * as heroArt from './hero-art.js?v=88';
+import { needsLateCheck, openLateFeeSheet, openTransactionForm, togglePaid } from './forms.js?v=88';
+import { $, accountOptions, centsToInput, closeSheet, esc, focusSoon, openSheet, render, state, toast } from './ui.js?v=88';
+import { txRow } from './rows.js?v=88';
+import { applyReceipt, bindReceiptField, forgetReceipts, receiptFieldHtml } from './receipts.js?v=88';
 
 // ---- Herói --------------------------------------------------------------
 

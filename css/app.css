@@ -1363,3 +1363,12 @@ svg.i { width: 18px; height: 18px; display: block; }
 .fee-field .switch { margin: 6px 0 10px; }
 #f-fee-part > label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
 .warn-note { padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--warn, #c9a227) 16%, transparent); }
+
+/* ---- O Ralo ---- */
+.drain-hero { text-align: center; padding-top: 22px; }
+.drain-hole { width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; font-size: 2rem;
+  background: radial-gradient(circle, color-mix(in srgb, var(--expense) 35%, transparent) 0%, transparent 70%); }
+.drain-total { display: block; font-size: 2.2rem; margin: 4px 0 6px; }
+.drain-quote-big { font-size: 1.05rem; font-style: italic; margin: 6px 8px 10px; }
+.drain-hero .stats { text-align: left; }
+.drain-quote { font-style: italic; }

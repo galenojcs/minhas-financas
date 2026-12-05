@@ -1,9 +1,9 @@
 // Arquivos: backup, exportar CSV, importar extrato e lembretes.
-import * as db from './db.js?v=86';
-import * as core from './core.js?v=86';
-import * as statement from './statement.js?v=86';
-import { load } from './data.js?v=86';
-import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=86';
+import * as db from './db.js?v=88';
+import * as core from './core.js?v=88';
+import * as statement from './statement.js?v=88';
+import { load } from './data.js?v=88';
+import { $, accById, accountOptions, cardById, catById, closeSheet, esc, monthTx, openSheet, shareFile, render, state, toast } from './ui.js?v=88';
 
 export async function exportBackup() {
   const data = await db.exportAll();
@@ -221,7 +221,7 @@ export const HOME_BLOCKS = {
     ['budget', 'Atenção ao orçamento'],
     ['invoices', 'Faturas a pagar no mês'],
     ['economy', 'Economia do mês (meu desempenho)'],
-    ['interest', 'Juros e multas (fechamento do mês)'],
+    ['interest', 'O Ralo (juros e multas do mês)'],
   ],
 };
 
